@@ -1,0 +1,627 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>星轨防线 · Stellar Rail Defense</title>
+  <link rel="icon" type="image/png" href="./assets/logo.png" />
+  <link rel="stylesheet" href="./src/styles.css" />
+</head>
+<body>
+  <!-- 全屏沉浸式启动界面 -->
+  <div id="start-screen" class="start-screen" role="dialog" aria-label="星轨防线启动界面">
+    <div class="start-bg"></div>
+    <div class="start-vignette"></div>
+    <div class="start-scanlines"></div>
+
+    <div class="start-topbar">
+      <div class="start-brand-pill">
+        <img src="./assets/logo.png" alt="星轨防线 Logo" class="start-emblem" />
+        <div class="start-record-block">
+          <span class="start-record-label">COMMANDER RECORD</span>
+          <span class="start-record-val">最高纪录：<strong id="start-best-wave">0</strong> 波 · <strong id="start-best-score">0</strong> 分</span>
+        </div>
+      </div>
+
+      <div class="start-controls">
+        <div class="start-diff-pills" id="start-diff-pills" title="选择难度">
+          <button class="start-diff-pill active" data-diff="normal">标准</button>
+          <button class="start-diff-pill" data-diff="hard">困难</button>
+          <button class="start-diff-pill" data-diff="nightmare">噩梦</button>
+        </div>
+        <div class="start-map-pills" id="start-map-pills">
+          <button class="start-map-pill active" data-map="standard">标准甲板 <span class="map-stars" data-star-map="standard"></span></button>
+          <button class="start-map-pill" data-map="matrix">能源矩阵 <span class="map-stars" data-star-map="matrix"></span></button>
+          <button class="start-map-pill" data-map="checkpoint">冰封前哨 <span class="map-stars" data-star-map="checkpoint"></span></button>
+          <button class="start-map-pill" data-map="volcano">熔核裂谷 <span class="map-stars" data-star-map="volcano"></span></button>
+          <button class="start-map-pill" data-map="void">虚空要塞 <span class="map-stars" data-star-map="void"></span></button>
+        </div>
+        <button id="start-btn-mute" class="start-icon-btn" title="音效开关">音效: 开</button>
+      </div>
+    </div>
+
+    <div class="start-bottom">
+      <button id="btn-enter-game" class="start-cta-btn">
+        <span class="start-cta-shine"></span>
+        <span class="start-cta-zh">点击开始游戏</span>
+        <span class="start-cta-en">PRESS TO START · ENTER</span>
+      </button>
+
+      <div class="start-loader">
+        <div class="start-loader-track">
+          <div id="start-loader-fill" class="start-loader-fill" style="width: 100%;"></div>
+        </div>
+        <div id="start-loader-text" class="start-loader-text">星轨防线战术网络已就绪 · SYSTEM ONLINE</div>
+      </div>
+    </div>
+
+    <!-- 底部左右交互图标模块：设置 / 退出 / 好友排行 -->
+    <div class="start-corner-left">
+      <button id="btn-start-settings" class="start-corner-btn" title="系统设置">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="3.2"></circle>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+        </svg>
+        <span>设置</span>
+      </button>
+      <button id="btn-start-medals" class="start-corner-btn" title="指挥官荣誉勋章馆">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="8" r="6"></circle>
+          <path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"></path>
+        </svg>
+        <span>勋章馆</span>
+      </button>
+    </div>
+
+    <div class="start-corner-right">
+      <button id="btn-start-exit" class="start-corner-btn danger-corner" title="退出游戏">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+          <polyline points="16 17 21 12 16 7"></polyline>
+          <line x1="21" y1="12" x2="9" y2="12"></line>
+        </svg>
+        <span>退出</span>
+      </button>
+      <button id="btn-start-friends" class="start-corner-btn" title="好友排行">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+          <circle cx="9" cy="7" r="4"></circle>
+          <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+          <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+        </svg>
+        <span>好友排行</span>
+      </button>
+    </div>
+
+    <!-- 启动界面弹窗：系统设置 -->
+    <div id="modal-settings" class="start-modal-backdrop hidden">
+      <div class="start-modal">
+        <div class="start-modal-head">
+          <div>
+            <span class="modal-badge">SYSTEM SETTINGS</span>
+            <h3>系统设置</h3>
+          </div>
+          <button class="pop-close" data-close-modal="modal-settings">×</button>
+        </div>
+        <div class="settings-body">
+          <div class="setting-row">
+            <label for="set-nickname">指挥官代号</label>
+            <input id="set-nickname" type="text" maxlength="12" class="setting-input" placeholder="输入昵称" />
+          </div>
+          <div class="setting-row">
+            <label for="set-volume">音效音量 <strong id="set-volume-val" class="cyan">45%</strong></label>
+            <input id="set-volume" type="range" min="0" max="100" value="45" class="setting-range" />
+          </div>
+          <div class="setting-row">
+            <label for="set-bgm-volume">背景音乐 <strong id="set-bgm-val" class="cyan">28%</strong></label>
+            <input id="set-bgm-volume" type="range" min="0" max="100" value="28" class="setting-range" />
+          </div>
+          <div class="setting-row">
+            <label>音频开关</label>
+            <div class="setting-inline">
+              <button id="set-mute-toggle" class="btn btn-ghost">音效: 开</button>
+              <button id="set-bgm-toggle" class="btn btn-ghost">BGM: 开</button>
+              <button id="set-test-sfx" class="btn btn-ghost">测试</button>
+            </div>
+          </div>
+          <div class="setting-row">
+            <label>默认自动连波</label>
+            <button id="set-auto-toggle" class="btn btn-ghost">自动连波: 关</button>
+          </div>
+          <div class="setting-row danger-row">
+            <label>本地存档管理</label>
+            <div class="setting-inline">
+              <button id="set-clear-bp" class="btn btn-danger-ghost">清空蓝图</button>
+              <button id="set-clear-record" class="btn btn-danger-ghost">重置纪录</button>
+            </div>
+          </div>
+        </div>
+        <div class="start-modal-foot">
+          <button class="btn btn-primary" data-close-modal="modal-settings">保存并返回</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 启动界面弹窗：好友排行 -->
+    <div id="modal-leaderboard" class="start-modal-backdrop hidden">
+      <div class="start-modal wide">
+        <div class="start-modal-head">
+          <div>
+            <span class="modal-badge">COMMANDER RANKING</span>
+            <h3>星轨好友排行榜</h3>
+          </div>
+          <button class="pop-close" data-close-modal="modal-leaderboard">×</button>
+        </div>
+        <div class="lb-list" id="lb-list"></div>
+        <div class="start-modal-foot">
+          <button id="btn-lb-play" class="btn btn-primary">进入战场冲击榜首</button>
+          <button class="btn btn-ghost" data-close-modal="modal-leaderboard">关闭</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 启动界面弹窗：勋章馆 -->
+    <div id="modal-medals" class="start-modal-backdrop hidden">
+      <div class="start-modal wide">
+        <div class="start-modal-head">
+          <div>
+            <span class="modal-badge victory">HALL OF HONOR</span>
+            <h3>星轨荣誉勋章馆</h3>
+          </div>
+          <button class="pop-close" data-close-modal="modal-medals">×</button>
+        </div>
+        <div class="medals-grid" id="medals-grid"></div>
+        <div class="start-modal-foot">
+          <button class="btn btn-primary" data-close-modal="modal-medals">关闭</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 启动界面弹窗：退出确认 -->
+    <div id="modal-exit" class="start-modal-backdrop hidden">
+      <div class="start-modal">
+        <div class="start-modal-head">
+          <div>
+            <span class="modal-badge danger">DISCONNECT</span>
+            <h3>退出星轨防线</h3>
+          </div>
+          <button class="pop-close" data-close-modal="modal-exit">×</button>
+        </div>
+        <p class="modal-desc" id="exit-modal-desc">确认断开星轨防线指挥链路并退出当前终端吗？你的最高纪录与迷宫蓝图已自动保存在本地。</p>
+        <div class="start-modal-foot" id="exit-modal-actions">
+          <button class="btn btn-ghost" data-close-modal="modal-exit">继续留守</button>
+          <button id="btn-confirm-exit" class="btn btn-danger-ghost">确认退出</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 战前简报流程：1. 指挥官选择 -> 2. 背景故事设定 -> 3. 新手引导关卡说明 -->
+  <div id="onboarding-screen" class="onboarding-screen hidden" role="dialog" aria-label="战前指挥官与新手引导">
+    <div id="ob-bg" class="ob-bg"></div>
+    <div class="ob-scrim"></div>
+
+    <div class="ob-shell">
+      <div class="ob-header">
+        <div class="ob-stepper">
+          <div class="ob-step active" data-step="1"><span>01</span> 指挥官选择</div>
+          <div class="ob-step-line"></div>
+          <div class="ob-step" data-step="2"><span>02</span> 背景故事</div>
+          <div class="ob-step-line"></div>
+          <div class="ob-step" data-step="3"><span>03</span> 新手引导</div>
+        </div>
+        <button id="btn-ob-skip" class="btn btn-ghost">跳过引导直接开战</button>
+      </div>
+
+      <!-- STEP 1: 指挥官选择 -->
+      <div id="ob-pane-1" class="ob-pane">
+        <div class="ob-title-block">
+          <span class="modal-badge">COMMANDER SELECT</span>
+          <h2>选择你的星轨指挥官</h2>
+          <p>每位指挥官拥有专属轨道战术被动，将在整场防御战中持续生效。</p>
+        </div>
+
+        <div class="cmd-grid" id="cmd-grid"></div>
+
+        <div class="ob-footer">
+          <button id="btn-ob-back-start" class="btn btn-ghost">← 返回主界面</button>
+          <button id="btn-ob-to-story" class="btn btn-primary">确认指挥官 · 查看背景故事 →</button>
+        </div>
+      </div>
+
+      <!-- STEP 2: 背景故事设定说明 -->
+      <div id="ob-pane-2" class="ob-pane hidden">
+        <div class="story-layout">
+          <div class="story-portrait-card">
+            <img id="story-cmd-img" src="./assets/commanders/cmd-aria.jpg" alt="指挥官" />
+            <div class="story-portrait-meta">
+              <div id="story-cmd-codename" class="story-codename">ARIA · 轨道总指挥官</div>
+              <div id="story-cmd-quote" class="story-quote">“每一分轨道能源都必须精准投入。”</div>
+              <div id="story-cmd-trait" class="story-trait-pill">专属被动：战术统筹</div>
+            </div>
+          </div>
+
+          <div class="story-content">
+            <span class="modal-badge">ORBITAL ARCHIVE · 2189</span>
+            <h2>星轨防线 · 背景故事简报</h2>
+            <div class="story-chapters">
+              <div class="story-card">
+                <div class="story-card-num">01 · 环地星轨能源矩阵</div>
+                <p>公元 2189 年，人类在近地轨道建成了宏伟的「星轨能源矩阵」，为母星提供最后的护盾屏障与深空跃迁能源。核心反应堆（CORE）一旦被摧毁，整颗行星将彻底暴露在深空威胁之下。</p>
+              </div>
+              <div class="story-card">
+                <div class="story-card-num">02 · 虚空虫洞撕裂与立体入侵</div>
+                <p>未知的星际异兽与机械军团撕开了空间虫洞（SPAWN）。它们不仅派出重装地面机甲集群，更出动了能无视地面防线、沿直线高速突袭的<strong>星际战机</strong>与巨型<strong>太空飞船 BOSS</strong>。</p>
+              </div>
+              <div class="story-card">
+                <div class="story-card-num">03 · 塔即墙体 · 动态迷宫防线</div>
+                <p>作为本战区最高指挥官，你将全权调度轨道甲板上的模块化防御设施——用合金路障与炮塔动态改写敌军路线、拉长杀伤走廊，率领星轨防线守住母星最后的希望！</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="ob-footer">
+          <button id="btn-ob-back-cmd" class="btn btn-ghost">← 重新选择指挥官</button>
+          <button id="btn-ob-to-guide" class="btn btn-primary">查看新手引导关卡说明 →</button>
+        </div>
+      </div>
+
+      <!-- STEP 3: 新手引导关卡说明 -->
+      <div id="ob-pane-3" class="ob-pane hidden">
+        <div class="ob-title-block">
+          <span class="modal-badge">TACTICAL BRIEFING</span>
+          <h2>新手引导 · 关卡战术说明</h2>
+          <p>掌握以下 4 条核心要领，即可在 5 大轨道战区构筑牢不可破的迷宫防线。</p>
+        </div>
+
+        <div class="guide-grid">
+          <div class="guide-card">
+            <div class="guide-head">
+              <img src="./assets/sprites/wall.png" alt="合金路障" />
+              <div>
+                <span class="guide-step">要领 01</span>
+                <h4>塔即墙体 · 拖拽铺迷宫</h4>
+              </div>
+            </div>
+            <p>选中 <strong>合金路障（键 1）</strong> 后，按住鼠标左键拖动即可连续铺墙，强迫地面敌军绕远路。顶部 <strong>PATH 路径长度</strong> 越长，每波还能获得额外迷宫评分加成！系统自带防堵死校验。</p>
+          </div>
+
+          <div class="guide-card">
+            <div class="guide-head">
+              <img src="./assets/sprites/fighter.png" alt="星际战机" />
+              <div>
+                <span class="guide-step">要领 02</span>
+                <h4>空地立体攻防 · 注意防空</h4>
+              </div>
+            </div>
+            <p><strong>星际战机</strong> 与 <strong>太空飞船 BOSS</strong> 会沿红色航道直线飞越所有墙体！<strong>机枪塔（键 2）仅能对地</strong>，务必搭配 <strong>电磁 / 导弹 / 激光 / 冰冻塔</strong>（键 3~6）防空，并在选中塔后可切换「防空优先」。</p>
+          </div>
+
+          <div class="guide-card">
+            <div class="guide-head">
+              <img src="./assets/sprites/cryo.png" alt="冰冻塔" />
+              <div>
+                <span class="guide-step">要领 03</span>
+                <h4>增幅地块与 Lv.3 满级觉醒</h4>
+              </div>
+            </div>
+            <p>把炮塔建在金色 <strong>BOOST 增幅格</strong> 上可获 <strong>+25% 射速 / +15% 射程</strong>。点击任意已建路障可原地差价改造为攻击塔；炮塔升至 <strong>Lv.3</strong> 将解锁专属觉醒特效（穿甲、麻痹、子母弹、脆化易伤）。</p>
+          </div>
+
+          <div class="guide-card">
+            <div class="guide-head">
+              <img src="./assets/sprites/core.png" alt="核心基地" />
+              <div>
+                <span class="guide-step">要领 04</span>
+                <h4>大招救场 · 多图独立存档</h4>
+              </div>
+            </div>
+            <p>危急时刻按 <kbd>Q</kbd> 召唤 <strong>轨道离子炮</strong> 定点轰击，按 <kbd>W</kbd> 开启 <strong>全图火力超频</strong>。5 张地图（含双入口/三入口/信标图）的实时进度与蓝图均独立自动保存，随时切换不怕丢失！</p>
+          </div>
+        </div>
+
+        <div class="ob-footer">
+          <button id="btn-ob-back-story" class="btn btn-ghost">← 返回背景故事</button>
+          <button id="btn-ob-launch" class="btn btn-primary ob-launch-btn">部署防线 · 正式进入战场！</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="app-shell">
+    <!-- 顶部战术 HUD -->
+    <header class="hud-bar">
+      <div class="brand" id="btn-brand-home" title="返回启动界面">
+        <img src="./assets/logo.png" alt="星轨防线" class="brand-logo" />
+        <div>
+          <h1>星轨防线</h1>
+          <span class="brand-sub">STELLAR RAIL DEFENSE</span>
+        </div>
+      </div>
+
+      <div class="hud-stats">
+        <div class="stat-pill">
+          <span class="stat-label">波次 WAVE</span>
+          <span class="stat-value cyan" id="hud-wave">0</span>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label">核心 LIVES</span>
+          <span class="stat-value crimson" id="hud-lives">20</span>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label">资金 GOLD</span>
+          <span class="stat-value amber" id="hud-gold">320G</span>
+        </div>
+        <div class="stat-pill highlight">
+          <span class="stat-label">路径长度 PATH</span>
+          <span class="stat-value emerald" id="hud-path">19 格</span>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label">得分 SCORE</span>
+          <span class="stat-value" id="hud-score">0</span>
+        </div>
+      </div>
+
+      <div class="hud-actions">
+        <div class="map-dropdown" id="map-dropdown">
+          <button id="map-dropdown-trigger" class="map-dropdown-trigger" type="button" aria-haspopup="listbox" aria-expanded="false">
+            <span id="map-dropdown-label">地图: 标准轨道甲板</span>
+            <span class="map-dropdown-caret">▾</span>
+          </button>
+          <div id="map-dropdown-menu" class="map-dropdown-menu hidden" role="listbox">
+            <button class="map-option active" type="button" data-map="standard">
+              <span class="map-opt-name">标准轨道甲板</span>
+              <span class="map-opt-tag">单入口</span>
+            </button>
+            <button class="map-option" type="button" data-map="matrix">
+              <span class="map-opt-name">过载能源矩阵</span>
+              <span class="map-opt-tag">双入口</span>
+            </button>
+            <button class="map-option" type="button" data-map="checkpoint">
+              <span class="map-opt-name">冰封折返前哨</span>
+              <span class="map-opt-tag">双信标</span>
+            </button>
+            <button class="map-option" type="button" data-map="volcano">
+              <span class="map-opt-name">熔核裂谷矿台</span>
+              <span class="map-opt-tag">双翼入口</span>
+            </button>
+            <button class="map-option" type="button" data-map="void">
+              <span class="map-opt-name">虚空深渊要塞</span>
+              <span class="map-opt-tag boss">三入口</span>
+            </button>
+          </div>
+        </div>
+        <div class="map-dropdown" id="diff-dropdown">
+          <button id="diff-dropdown-trigger" class="map-dropdown-trigger" type="button" aria-haspopup="listbox" aria-expanded="false">
+            <span id="diff-dropdown-label">难度: 标准</span>
+            <span class="map-dropdown-caret">▾</span>
+          </button>
+          <div id="diff-dropdown-menu" class="map-dropdown-menu diff-menu hidden" role="listbox">
+            <button class="map-option diff-option active" type="button" data-diff="normal">
+              <span class="map-opt-name">标准模式</span>
+              <span class="map-opt-tag normal-tag">1.0x 血量</span>
+            </button>
+            <button class="map-option diff-option" type="button" data-diff="hard">
+              <span class="map-opt-name">困难模式</span>
+              <span class="map-opt-tag hard-tag">1.32x 血量</span>
+            </button>
+            <button class="map-option diff-option" type="button" data-diff="nightmare">
+              <span class="map-opt-name">噩梦模式</span>
+              <span class="map-opt-tag boss">1.75x 血量</span>
+            </button>
+          </div>
+        </div>
+        <button id="btn-wave" class="btn btn-primary">
+          <span id="btn-wave-label">开始第 1 波</span>
+        </button>
+        <button id="btn-auto" class="btn btn-ghost" title="自动连续出兵">自动: 关</button>
+        <button id="btn-speed" class="btn btn-ghost" title="切换倍速 1x/2x/3x (F)">1x</button>
+        <button id="btn-pause" class="btn btn-ghost" title="暂停/继续 (Space)">暂停</button>
+        <button id="btn-mute" class="btn btn-ghost" title="静音切换">音效: 开</button>
+        <button id="btn-codex" class="btn btn-ghost" title="查看防御塔与敌军图鉴 (C)">图鉴</button>
+        <button id="btn-home" class="btn btn-ghost" title="返回主界面">主界面</button>
+        <button id="btn-restart" class="btn btn-danger-ghost" title="重新开始">重置</button>
+      </div>
+    </header>
+
+    <!-- 次级战术条：下波敌军预告 + 指挥官技能 + 迷宫蓝图 -->
+    <section class="tactical-strip">
+      <div class="wave-preview" id="wave-preview">
+        <span class="strip-label">下波预告</span>
+        <div class="wave-preview-list" id="wave-preview-list"></div>
+      </div>
+
+      <div class="strip-right">
+        <div class="skill-bar">
+          <button id="btn-skill-ion" class="skill-btn crimson-btn" title="点击战场指定位置召唤轨道离子炮 (Q)">
+            <kbd>Q</kbd>
+            <span>轨道离子炮</span>
+            <span class="skill-cd" id="cd-ion">就绪</span>
+          </button>
+          <button id="btn-skill-overdrive" class="skill-btn cyan-btn" title="全图防御塔 6.5 秒内射速 +45% (W)">
+            <kbd>W</kbd>
+            <span>火力超频</span>
+            <span class="skill-cd" id="cd-overdrive">就绪</span>
+          </button>
+        </div>
+
+        <div class="blueprint-bar">
+          <button id="btn-hud-commander" class="btn-mini cmd-mini-btn" title="切换指挥官 / 查看新手引导">
+            <img id="hud-cmd-avatar" src="./assets/commanders/cmd-aria.jpg" alt="指挥官" />
+            <span id="hud-cmd-name">艾莉亚</span>
+          </button>
+          <button id="btn-heatmap" class="btn-mini" title="显示全图炮塔火力覆盖热力图 (Tab)">火力图</button>
+          <button id="btn-undo" class="btn-mini" title="准备阶段原价撤回上一步建造 (Z / Ctrl+Z)" disabled>撤销(Z)</button>
+          <button id="btn-clear-walls" class="btn-mini" title="准备阶段一键回收全部合金路障">清路障</button>
+          <button id="btn-bp-save" class="btn-mini" title="保存当前合金路障布局为本图蓝图">存蓝图</button>
+          <button id="btn-bp-load" class="btn-mini" title="按蓝图一键铺设合金路障骨架">载蓝图</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 中央战场区 -->
+    <main class="arena-wrapper">
+      <div class="arena-frame" id="arena-frame">
+        <canvas id="game-canvas" width="960" height="672"></canvas>
+
+        <!-- 战场随机事件横幅 -->
+        <div id="event-banner" class="event-banner hidden"></div>
+
+        <!-- Roguelike 战区芯片三选一弹窗（击败每 5 波 BOSS 后弹出） -->
+        <div id="chip-overlay" class="overlay hidden">
+          <div class="chip-modal">
+            <span class="modal-badge victory">ORBITAL SUPPLY DROP</span>
+            <h2>轨道补给芯片 · 三选一</h2>
+            <p class="modal-desc">击败 BOSS 奖励！选择 1 枚战区强化芯片永久生效至本局结束。</p>
+            <div id="chip-cards" class="chip-cards"></div>
+          </div>
+        </div>
+
+        <!-- 顶部巨型 BOSS 血条横幅 -->
+        <div id="boss-bar" class="boss-bar hidden">
+          <div class="boss-bar-top">
+            <span id="boss-name" class="boss-name">星际母舰 BOSS</span>
+            <span id="boss-hp-text" class="boss-hp-text">1650 / 1650</span>
+          </div>
+          <div class="boss-hp-track">
+            <div id="boss-hp-fill" class="boss-hp-fill" style="width: 100%;"></div>
+          </div>
+        </div>
+
+        <!-- 浮动塔操作面板（选中已建塔时显示） -->
+        <div id="tower-popover" class="tower-popover hidden" role="dialog" aria-label="防御塔操作">
+          <div class="popover-header">
+            <div>
+              <span id="pop-name" class="pop-name">机枪塔</span>
+              <span id="pop-level" class="pop-level">LV.1</span>
+              <span id="pop-boost" class="pop-boost hidden">⚡增幅</span>
+            </div>
+            <button id="pop-close" class="pop-close" title="关闭">×</button>
+          </div>
+          <div id="pop-stats" class="pop-stats"></div>
+          <div id="pop-target-modes" class="pop-target-modes hidden"></div>
+          <div id="pop-combat-stats" class="pop-combat-stats hidden"></div>
+          <div id="pop-passive" class="pop-passive hidden"></div>
+          <div id="pop-actions" class="pop-actions"></div>
+        </div>
+
+        <!-- 提示横幅 -->
+        <div id="toast-container" class="toast-container"></div>
+
+        <!-- 暂停遮罩 -->
+        <div id="pause-overlay" class="overlay hidden">
+          <div class="modal-card">
+            <img src="./assets/logo.png" alt="星轨防线" class="modal-logo" />
+            <div class="modal-badge">SYSTEM PAUSED</div>
+            <h2>战术暂停</h2>
+            <p class="modal-desc">可继续观察迷宫布局，按 Space 或点击按钮恢复战斗。</p>
+            <div class="modal-btn-row">
+              <button id="btn-resume" class="btn btn-primary">恢复战斗</button>
+              <button id="btn-pause-home" class="btn btn-ghost">返回主界面</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 战役通关胜利遮罩（第 20 波达成） -->
+        <div id="victory-overlay" class="overlay hidden">
+          <div class="modal-card victory">
+            <img src="./assets/logo.png" alt="星轨防线" class="modal-logo" />
+            <div class="modal-badge victory">SECTOR SECURED · 20 WAVES</div>
+            <h2>星轨战区防守胜利！</h2>
+            <div id="vic-stars" class="victory-stars">★★★</div>
+            <div class="result-grid">
+              <div class="result-item">
+                <span>通关难度</span>
+                <strong id="vic-diff" class="cyan">标准</strong>
+              </div>
+              <div class="result-item">
+                <span>当前得分</span>
+                <strong id="vic-score" class="amber">0</strong>
+              </div>
+              <div class="result-item">
+                <span>剩余核心</span>
+                <strong id="vic-lives" class="emerald">20</strong>
+              </div>
+              <div class="result-item">
+                <span>击毁敌军</span>
+                <strong id="vic-kills">0</strong>
+              </div>
+            </div>
+            <div id="vic-mvp" class="mvp-box hidden"></div>
+            <div class="modal-btn-row">
+              <button id="btn-victory-endless" class="btn btn-primary">继续挑战无尽模式</button>
+              <button id="btn-victory-home" class="btn btn-ghost">返回主界面</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 游戏结束遮罩 -->
+        <div id="gameover-overlay" class="overlay hidden">
+          <div class="modal-card danger">
+            <img src="./assets/logo.png" alt="星轨防线" class="modal-logo" />
+            <div class="modal-badge danger">CORE BREACHED</div>
+            <h2>核心防线失守</h2>
+            <div class="result-grid">
+              <div class="result-item">
+                <span>抵御波次</span>
+                <strong id="go-wave">0</strong>
+              </div>
+              <div class="result-item">
+                <span>本局得分</span>
+                <strong id="go-score">0</strong>
+              </div>
+              <div class="result-item">
+                <span>击毁敌军</span>
+                <strong id="go-kills">0</strong>
+              </div>
+              <div class="result-item">
+                <span>历史最高波次</span>
+                <strong id="go-best-wave" class="cyan">0</strong>
+              </div>
+            </div>
+            <div id="go-mvp" class="mvp-box hidden"></div>
+            <div class="modal-btn-row">
+              <button id="btn-gameover-restart" class="btn btn-primary">重新部署防线</button>
+              <button id="btn-gameover-home" class="btn btn-ghost">返回主界面</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- 底部建造栏 -->
+    <footer class="build-dock">
+      <div class="tower-cards" id="tower-cards"></div>
+      <div class="dock-footer">
+        <span class="hint-text">
+          <strong>操作：</strong>选路障可<strong>按住左键拖拽连铺</strong> · 右键取消 · <kbd>1</kbd>-<kbd>6</kbd> 选塔 · <kbd>Q</kbd>/<kbd>W</kbd> 指挥官技能 · <kbd>Space</kbd> 出兵/暂停 · <kbd>F</kbd> 1x/2x/3x
+        </span>
+        <span class="record-text">
+          最高纪录：<strong id="hud-best-wave">0</strong> 波 / <strong id="hud-best-score">0</strong> 分
+        </span>
+      </div>
+    </footer>
+  </div>
+
+  <!-- 星轨战术图鉴弹窗 -->
+  <div id="modal-codex" class="start-modal-backdrop hidden">
+    <div class="start-modal codex-modal">
+      <div class="start-modal-head">
+        <div>
+          <span class="modal-badge">TACTICAL CODEX</span>
+          <h3>星轨战术图鉴</h3>
+        </div>
+        <button class="pop-close" id="btn-codex-close">×</button>
+      </div>
+      <div class="codex-tabs">
+        <button class="codex-tab active" data-tab="towers">防御塔图鉴 (6)</button>
+        <button class="codex-tab" data-tab="enemies">敌军单位图鉴 (6)</button>
+      </div>
+      <div id="codex-grid" class="codex-grid"></div>
+    </div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+{
+  "name": "star-orbit-defense",
+  "version": "1.0.0",
+  "description": "星轨防线 (Mazing Tower Defense) - Sci-Fi Tactical Blueprint Web Tower Defense",
+  "type": "module",
+  "scripts": {
+    "dev": "node server.mjs",
+    "start": "node server.mjs"
+  }
+}
