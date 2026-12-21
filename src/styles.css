@@ -1945,19 +1945,26 @@ html, body {
 /* 战场随机事件横幅 */
 .event-banner {
   position: absolute;
-  bottom: 10px;
+  bottom: 12px;
   left: 50%;
   transform: translateX(-50%);
-  padding: 5px 14px;
-  border-radius: 6px;
-  background: rgba(12, 20, 38, 0.9);
-  border: 1px solid var(--amber);
+  padding: 7px 18px;
+  border-radius: 8px;
+  background: rgba(12, 20, 38, 0.92);
+  border: 1px solid rgba(255, 184, 0, 0.78);
   color: #FFE082;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
+  line-height: 1.45;
+  letter-spacing: 0.4px;
+  white-space: nowrap;
+  max-width: 92%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  backdrop-filter: blur(8px);
   z-index: 22;
   pointer-events: none;
-  box-shadow: 0 4px 18px rgba(255, 184, 0, 0.25);
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.6), 0 0 16px rgba(255, 184, 0, 0.28);
 }
 
 .event-banner.hidden {
