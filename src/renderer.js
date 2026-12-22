@@ -601,7 +601,7 @@ export class Renderer {
     const cfg = TOWER_CONFIG[tower.type];
     const center = this.cellCenter(tower.col, tower.row);
     const cs = this.cellSize;
-    const sprite = this.assets?.get(tower.type);
+    const sprite = (tower.fusionId && this.assets?.get(tower.fusionId)) || this.assets?.get(tower.type);
 
     ctx.save();
     ctx.globalAlpha = alpha;
@@ -645,7 +645,8 @@ export class Renderer {
       const ry = -Math.sin(tower.angle || 0) * recoil * 0.85;
       const punch = 1 + pulse * 0.09;
 
-      const scale = (tower.type === 'wall' ? 1.06 : 1.1 + (tower.level - 1) * 0.05) * punch;
+      const baseScale = tower.fusionId ? 1.24 : (tower.type === 'wall' ? 1.06 : 1.1 + (tower.level - 1) * 0.05);
+      const scale = baseScale * punch;
       const drawSize = cs * scale;
 
       // 开火瞬间的能量释放光环（电磁电晕 / 冰霜脉冲 / 激光充能 / 炮口能量波）

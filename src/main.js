@@ -4,7 +4,7 @@
  * 索敌模式切换、单塔战绩/MVP、自动连波、1x/2x/3x 倍速与迷宫蓝图存档
  */
 
-import { GRID_CONFIG, INITIAL_STATE, MAP_PRESETS, COMMANDERS, ACHIEVEMENTS, TOWER_CONFIG, TOWER_ORDER, ENEMY_CONFIG, TARGET_MODES } from './config.js';
+import { GRID_CONFIG, INITIAL_STATE, MAP_PRESETS, COMMANDERS, ACHIEVEMENTS, FUSION_RECIPES, TOWER_CONFIG, TOWER_ORDER, ENEMY_CONFIG, TARGET_MODES } from './config.js';
 import { GameEngine } from './engine.js';
 
 const canvas = document.getElementById('game-canvas');
@@ -1053,6 +1053,29 @@ function renderCodex(tab = 'towers') {
               ? '<span>可原地差价改造为任意攻击塔</span>'
               : `<span>伤害 ${lv1.damage}→${lv3.damage}</span><span>射程 ${lv1.range}→${lv3.range}格</span>`}
             ${cfg.lv3Passive ? `<span>★Lv.3 ${cfg.lv3Passive}</span>` : ''}
+          </div>
+        </div>
+      `;
+      codexGrid.appendChild(item);
+    }
+
+    // 额外展示 3 座黑市违禁融合终极塔及其专属新造型
+    for (const f of FUSION_RECIPES) {
+      const t1 = TOWER_CONFIG[f.types[0]].name;
+      const t2 = TOWER_CONFIG[f.types[1]].name;
+      const item = document.createElement('div');
+      item.className = 'codex-item';
+      item.style.borderColor = 'rgba(255, 184, 0, 0.45)';
+      item.innerHTML = `
+        <img src="./assets/sprites/${f.id}.png" alt="${f.name}" />
+        <div class="codex-meta">
+          <div class="codex-title">
+            <span style="color:${f.color}">★ ${f.name}</span>
+            <span class="amber">违禁融合 · ${f.cost}G</span>
+          </div>
+          <div class="codex-desc">${f.desc}</div>
+          <div class="codex-stats-row">
+            <span>配方：Lv.3 ${t1} + Lv.3 ${t2}（相邻）</span>
           </div>
         </div>
       `;
