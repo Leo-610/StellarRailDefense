@@ -611,6 +611,7 @@ export class GameEngine {
     if (this.overdriveTimer > 0) rate *= COMMANDER_SKILLS.overdrive.fireRateBonus;
     // 自我意识炮塔情绪加成 + 融合塔射速加成
     if (tower.fusionId === 'aa_gatling') rate *= 1.35;
+    else if (tower.fusionId === 'hyper_gatling') rate *= 1.4;
     if (tower.overclockTimer > 0) rate *= 1.25;
     else if ((tower.morale ?? 75) >= 85) rate *= 1.18;
     else if ((tower.morale ?? 75) < 35) rate *= 0.82;
@@ -2020,19 +2021,21 @@ export class GameEngine {
           tower.angle += diff * Math.min(1, dt * 14);
 
           tower.laserHeat = Math.min(1, tower.laserHeat + stats.rampRate * dt);
-          const mult = 1 + tower.laserHeat * (stats.maxRampMultiplier - 1);
+          const maxRamp = tower.fusionId === 'star_laser' ? 6.0 : stats.maxRampMultiplier;
+          const mult = 1 + tower.laserHeat * (maxRamp - 1);
           const rateBoost = (tower.isBoosted ? 1.25 : 1) * (this.overdriveTimer > 0 ? COMMANDER_SKILLS.overdrive.fireRateBonus : 1);
           const dmg = stats.damage * mult * rateBoost * dt;
           const killed = this.applyDamage(target, dmg, true, tower);
 
-          // Lv.3 满级被动：激光过载殉爆
-          if (killed && stats.overloadBurst) {
-            const burstR = cs * 1.5;
-            this.particles.spawnShockwave(target.x, target.y, burstR, '#B366FF');
+          // Lv.3 满级被动：激光过载殉爆（恒星歼灭炮强化至 220 伤害 + 2.1 格范围）
+          const burstDmg = tower.fusionId === 'star_laser' ? 220 : stats.overloadBurst;
+          if (killed && burstDmg) {
+            const burstR = cs * (tower.fusionId === 'star_laser' ? 2.1 : 1.5);
+            this.particles.spawnShockwave(target.x, target.y, burstR, tower.fusionId === 'star_laser' ? '#FFD54F' : '#B366FF');
             for (const other of this.enemies) {
               if (other.dead || other.id === target.id) continue;
               if (Math.hypot(other.x - target.x, other.y - target.y) <= burstR) {
-                this.applyDamage(other, stats.overloadBurst, true, tower);
+                this.applyDamage(other, burstDmg, true, tower);
               }
             }
           }
@@ -2092,9 +2095,9 @@ export class GameEngine {
         const muzzleX = pos.x + Math.cos(tower.angle) * (cs * 0.36);
         const muzzleY = pos.y + Math.sin(tower.angle) * (cs * 0.36);
 
-        const shotCount = tower.fusionId === 'aa_gatling' ? 2 : 1;
+        const shotCount = tower.fusionId === 'hyper_gatling' ? 3 : (tower.fusionId === 'aa_gatling' ? 2 : 1);
         for (let s = 0; s < shotCount; s++) {
-          const offset = shotCount === 2 ? (s === 0 ? -5 : 5) : 0;
+          const offset = shotCount === 3 ? (s - 1) * 6 : (shotCount === 2 ? (s === 0 ? -5 : 5) : 0);
           const perpX = -Math.sin(tower.angle) * offset;
           const perpY = Math.cos(tower.angle) * offset;
           this.projectiles.push({
@@ -2102,9 +2105,9 @@ export class GameEngine {
             x: muzzleX + perpX,
             y: muzzleY + perpY,
             angle: tower.angle,
-            speed: cfg.projectileSpeed * (tower.fusionId === 'aa_gatling' ? 1.2 : 1),
+            speed: cfg.projectileSpeed * (tower.fusionId ? 1.2 : 1),
             damage: stats.damage,
-            armorPierceRatio: tower.fusionId === 'aa_gatling' ? 0.75 : (stats.armorPierceBonus || 0),
+            armorPierceRatio: tower.fusionId === 'hyper_gatling' ? 0.8 : (tower.fusionId === 'aa_gatling' ? 0.75 : (stats.armorPierceBonus || 0)),
             sourceTower: tower,
             targetId: target.id,
             lastX: target.x,
@@ -2125,15 +2128,16 @@ export class GameEngine {
         const muzzleX = pos.x + Math.cos(tower.angle) * (cs * 0.3);
         const muzzleY = pos.y + Math.sin(tower.angle) * (cs * 0.3) - cs * 0.12;
 
+        const isDoomsday = tower.fusionId === 'doomsday_missile';
         this.projectiles.push({
           kind: 'missile',
           x: muzzleX,
           y: muzzleY,
           angle: tower.angle,
           speed: cfg.projectileSpeed,
-          damage: stats.damage,
-          splashRadius: stats.splashRadius * cs,
-          clusterCount: stats.clusterCount || 0,
+          damage: isDoomsday ? Math.round(stats.damage * 1.65) : stats.damage,
+          splashRadius: (isDoomsday ? 2.8 : stats.splashRadius) * cs,
+          clusterCount: isDoomsday ? 5 : (stats.clusterCount || 0),
           isEmpNuke: tower.fusionId === 'emp_nuke',
           sourceTower: tower,
           targetId: target.id,
@@ -2150,18 +2154,19 @@ export class GameEngine {
         const spireX = pos.x;
         const spireY = pos.y - cs * 0.28;
 
+        const isZeroCryo = tower.fusionId === 'zero_cryo';
         this.projectiles.push({
           kind: 'cryo',
           x: spireX,
           y: spireY,
           angle: tower.angle,
           speed: cfg.projectileSpeed,
-          damage: stats.damage,
-          splashRadius: stats.splashRadius * cs,
-          slowFactor: stats.slowFactor,
-          slowDuration: stats.slowDuration,
-          freezeDuration: stats.freezeDuration,
-          brittleAmp: stats.brittleAmp || 0,
+          damage: isZeroCryo ? Math.round(stats.damage * 1.45) : stats.damage,
+          splashRadius: (isZeroCryo ? 2.9 : stats.splashRadius) * cs,
+          slowFactor: isZeroCryo ? 0.28 : stats.slowFactor,
+          slowDuration: isZeroCryo ? 4.5 : stats.slowDuration,
+          freezeDuration: isZeroCryo ? 1.3 : stats.freezeDuration,
+          brittleAmp: isZeroCryo ? 0.4 : (stats.brittleAmp || 0),
           sourceTower: tower,
           targetId: target.id,
           lastX: target.x,
@@ -2174,29 +2179,32 @@ export class GameEngine {
     }
   }
 
-  /** 电磁塔连锁放电 + 减速 + Lv.3 高压麻痹 */
+  /** 电磁塔连锁放电 + 减速 + Lv.3 高压麻痹（雷神风暴塔强化至 7 目标无衰减 + 55% 麻痹） */
   fireTeslaChain(originPos, firstTarget, stats, tower) {
+    const isStorm = tower?.fusionId === 'storm_tesla';
+    const maxChain = isStorm ? 7 : stats.chainCount;
     const hitSet = new Set();
     let currentTarget = firstTarget;
     let prevPos = originPos;
-    const chainRangePx = stats.chainRange * this.cellSize;
+    const chainRangePx = (isStorm ? 4.0 : stats.chainRange) * this.cellSize;
 
-    for (let step = 0; step < stats.chainCount && currentTarget; step++) {
+    for (let step = 0; step < maxChain && currentTarget; step++) {
       hitSet.add(currentTarget.id);
-      this.particles.spawnLightningArc(prevPos.x, prevPos.y, currentTarget.x, currentTarget.y, '#00F0FF', 0.19);
+      this.particles.spawnLightningArc(prevPos.x, prevPos.y, currentTarget.x, currentTarget.y, isStorm ? '#E0F7FA' : '#00F0FF', 0.2);
       this.particles.spawnHitSparks(currentTarget.x, currentTarget.y, '#00F0FF', 4);
 
       currentTarget.slowFactor = Math.min(currentTarget.slowFactor, stats.slowFactor);
       currentTarget.slowTimer = Math.max(currentTarget.slowTimer, stats.slowDuration);
 
-      if (stats.stunChance && Math.random() < stats.stunChance && currentTarget.freezeImmunity <= 0) {
+      const stunProb = isStorm ? 0.55 : (stats.stunChance || 0);
+      if (stunProb > 0 && Math.random() < stunProb && currentTarget.freezeImmunity <= 0) {
         const isBossUnit = currentTarget.type === 'boss' || currentTarget.type === 'airboss';
-        const dur = isBossUnit ? 0.18 : 0.35;
+        const dur = isBossUnit ? 0.2 : (isStorm ? 0.5 : 0.35);
         currentTarget.freezeTimer = Math.max(currentTarget.freezeTimer, dur);
         currentTarget.freezeImmunity = dur + 1.8;
       }
 
-      const chainDamage = stats.damage * Math.pow(0.88, step);
+      const chainDamage = isStorm ? stats.damage * 1.25 : stats.damage * Math.pow(0.88, step);
       this.sound.playTeslaHit(step);
       this.applyDamage(currentTarget, chainDamage, true, tower);
 
