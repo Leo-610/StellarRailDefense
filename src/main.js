@@ -539,6 +539,7 @@ function syncUI(snap) {
           btn.type = 'button';
           btn.className = 'chip-card';
           btn.innerHTML = `
+            <img src="./assets/ui/chip-${chip.id}.png" alt="${chip.name}" class="chip-icon-art" />
             <span class="chip-card-tag" style="color:${chip.color}">${chip.tag}</span>
             <div class="chip-card-name" style="color:${chip.color}">${chip.name}</div>
             <div class="chip-card-desc">${chip.desc}</div>

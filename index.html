@@ -532,79 +532,91 @@
 
         <!-- 暂停遮罩 -->
         <div id="pause-overlay" class="overlay hidden">
-          <div class="modal-card">
-            <img src="./assets/logo.png" alt="星轨防线" class="modal-logo" />
-            <div class="modal-badge">SYSTEM PAUSED</div>
-            <h2>战术暂停</h2>
-            <p class="modal-desc">可继续观察迷宫布局，按 Space 或点击按钮恢复战斗。</p>
-            <div class="modal-btn-row">
-              <button id="btn-resume" class="btn btn-primary">恢复战斗</button>
-              <button id="btn-pause-home" class="btn btn-ghost">返回主界面</button>
+          <div class="modal-card hud-framed">
+            <div class="modal-inner">
+              <img src="./assets/logo.png" alt="星轨防线" class="modal-logo" />
+              <div class="modal-badge">SYSTEM PAUSED</div>
+              <h2>战术暂停</h2>
+              <p class="modal-desc">可继续观察迷宫布局，按 Space 或点击按钮恢复战斗。</p>
+              <div class="modal-btn-row">
+                <button id="btn-resume" class="btn btn-primary">恢复战斗</button>
+                <button id="btn-pause-home" class="btn btn-ghost">返回主界面</button>
+              </div>
             </div>
           </div>
         </div>
 
         <!-- 战役通关胜利遮罩（第 20 波达成） -->
         <div id="victory-overlay" class="overlay hidden">
-          <div class="modal-card victory">
-            <img src="./assets/logo.png" alt="星轨防线" class="modal-logo" />
-            <div class="modal-badge victory">SECTOR SECURED · 20 WAVES</div>
-            <h2>星轨战区防守胜利！</h2>
-            <div id="vic-stars" class="victory-stars">★★★</div>
-            <div class="result-grid">
-              <div class="result-item">
-                <span>通关难度</span>
-                <strong id="vic-diff" class="cyan">标准</strong>
-              </div>
-              <div class="result-item">
-                <span>当前得分</span>
-                <strong id="vic-score" class="amber">0</strong>
-              </div>
-              <div class="result-item">
-                <span>剩余核心</span>
-                <strong id="vic-lives" class="emerald">20</strong>
-              </div>
-              <div class="result-item">
-                <span>击毁敌军</span>
-                <strong id="vic-kills">0</strong>
-              </div>
+          <div class="modal-card banner-modal victory">
+            <div class="modal-hero-banner victory-hero">
+              <div class="modal-hero-fade"></div>
+              <img src="./assets/logo.png" alt="星轨防线" class="modal-hero-logo" />
             </div>
-            <div id="vic-mvp" class="mvp-box hidden"></div>
-            <div class="modal-btn-row">
-              <button id="btn-victory-endless" class="btn btn-primary">继续挑战无尽模式</button>
-              <button id="btn-victory-home" class="btn btn-ghost">返回主界面</button>
+            <div class="modal-inner">
+              <div class="modal-badge victory">SECTOR SECURED · 20 WAVES</div>
+              <h2>星轨战区防守胜利！</h2>
+              <div id="vic-stars" class="victory-stars">★★★</div>
+              <div class="result-grid">
+                <div class="result-item">
+                  <span>通关难度</span>
+                  <strong id="vic-diff" class="cyan">标准</strong>
+                </div>
+                <div class="result-item">
+                  <span>当前得分</span>
+                  <strong id="vic-score" class="amber">0</strong>
+                </div>
+                <div class="result-item">
+                  <span>剩余核心</span>
+                  <strong id="vic-lives" class="emerald">20</strong>
+                </div>
+                <div class="result-item">
+                  <span>击毁敌军</span>
+                  <strong id="vic-kills">0</strong>
+                </div>
+              </div>
+              <div id="vic-mvp" class="mvp-box hidden"></div>
+              <div class="modal-btn-row">
+                <button id="btn-victory-endless" class="btn btn-primary">继续挑战无尽模式</button>
+                <button id="btn-victory-home" class="btn btn-ghost">返回主界面</button>
+              </div>
             </div>
           </div>
         </div>
 
         <!-- 游戏结束遮罩 -->
         <div id="gameover-overlay" class="overlay hidden">
-          <div class="modal-card danger">
-            <img src="./assets/logo.png" alt="星轨防线" class="modal-logo" />
-            <div class="modal-badge danger">CORE BREACHED</div>
-            <h2>核心防线失守</h2>
-            <div class="result-grid">
-              <div class="result-item">
-                <span>抵御波次</span>
-                <strong id="go-wave">0</strong>
-              </div>
-              <div class="result-item">
-                <span>本局得分</span>
-                <strong id="go-score">0</strong>
-              </div>
-              <div class="result-item">
-                <span>击毁敌军</span>
-                <strong id="go-kills">0</strong>
-              </div>
-              <div class="result-item">
-                <span>历史最高波次</span>
-                <strong id="go-best-wave" class="cyan">0</strong>
-              </div>
+          <div class="modal-card banner-modal danger">
+            <div class="modal-hero-banner defeat-hero">
+              <div class="modal-hero-fade"></div>
+              <img src="./assets/logo.png" alt="星轨防线" class="modal-hero-logo" />
             </div>
-            <div id="go-mvp" class="mvp-box hidden"></div>
-            <div class="modal-btn-row">
-              <button id="btn-gameover-restart" class="btn btn-primary">重新部署防线</button>
-              <button id="btn-gameover-home" class="btn btn-ghost">返回主界面</button>
+            <div class="modal-inner">
+              <div class="modal-badge danger">CORE BREACHED</div>
+              <h2>核心防线失守</h2>
+              <div class="result-grid">
+                <div class="result-item">
+                  <span>抵御波次</span>
+                  <strong id="go-wave">0</strong>
+                </div>
+                <div class="result-item">
+                  <span>本局得分</span>
+                  <strong id="go-score">0</strong>
+                </div>
+                <div class="result-item">
+                  <span>击毁敌军</span>
+                  <strong id="go-kills">0</strong>
+                </div>
+                <div class="result-item">
+                  <span>历史最高波次</span>
+                  <strong id="go-best-wave" class="cyan">0</strong>
+                </div>
+              </div>
+              <div id="go-mvp" class="mvp-box hidden"></div>
+              <div class="modal-btn-row">
+                <button id="btn-gameover-restart" class="btn btn-primary">重新部署防线</button>
+                <button id="btn-gameover-home" class="btn btn-ghost">返回主界面</button>
+              </div>
             </div>
           </div>
         </div>
