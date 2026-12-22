@@ -50,6 +50,7 @@ export class Renderer {
       activeSkillMode,
       overdriveActive = false,
       showHeatmap = false,
+      speechBubbles = [],
       gold,
       baseHitFlash,
       screenShake = 0,
@@ -164,6 +165,11 @@ export class Renderer {
 
     // 10. 粒子、闪电弧、冲击波
     particles.render(ctx);
+
+    // 10.5 自我意识炮塔科幻吐槽气泡
+    if (speechBubbles && speechBubbles.length > 0) {
+      this.drawSpeechBubbles(ctx, speechBubbles);
+    }
 
     // 11. 悬停建造预览 OR 轨道离子炮瞄准准星
     if (activeSkillMode === 'ionCannon' && hoverWorld) {
@@ -669,7 +675,39 @@ export class Renderer {
         ctx.restore();
       }
 
-      ctx.drawImage(sprite, -drawSize / 2 + rx, -drawSize / 2 - cs * 0.09 + ry, drawSize, drawSize);
+      if (tower.overclockTimer > 0 && tower.type !== 'wall') {
+        ctx.save();
+        ctx.strokeStyle = '#FFD54F';
+        ctx.lineWidth = 2.2;
+        ctx.globalAlpha = alpha * (0.7 + 0.25 * Math.sin(time * 16));
+        ctx.shadowColor = '#FFD54F';
+        ctx.shadowBlur = 14;
+        ctx.beginPath();
+        ctx.arc(0, -cs * 0.05, cs * 0.45, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      if (tower.strikeTimer > 0) {
+        ctx.save();
+        ctx.globalAlpha = alpha * 0.55;
+        ctx.drawImage(sprite, -drawSize / 2 + rx, -drawSize / 2 - cs * 0.09 + ry, drawSize, drawSize);
+        ctx.restore();
+
+        ctx.save();
+        ctx.fillStyle = 'rgba(38, 8, 18, 0.92)';
+        ctx.strokeStyle = COLORS.crimson;
+        ctx.lineWidth = 1.2;
+        ctx.fillRect(-19, -cs * 0.52, 38, 15);
+        ctx.strokeRect(-19, -cs * 0.52, 38, 15);
+        ctx.fillStyle = '#FF8FA8';
+        ctx.font = '700 9px "PingFang SC", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('罢工中', 0, -cs * 0.52 + 11);
+        ctx.restore();
+      } else {
+        ctx.drawImage(sprite, -drawSize / 2 + rx, -drawSize / 2 - cs * 0.09 + ry, drawSize, drawSize);
+      }
     } else if (tower.type === 'wall') {
       this.drawWallGeometry(ctx, cs, cfg);
     } else if (tower.type === 'gatling') {
@@ -1280,6 +1318,52 @@ export class Renderer {
     }
 
     ctx.restore();
+  }
+
+  /** 绘制自我意识炮塔的科幻蓝图吐槽气泡（与整体深蓝霓虹视觉 100% 统一） */
+  drawSpeechBubbles(ctx, bubbles) {
+    for (const b of bubbles) {
+      const alpha = Math.min(1, b.life / 0.45);
+      const center = this.cellCenter(b.col, b.row);
+      const lift = (1 - b.life / b.maxLife) * 8;
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.font = '600 11px "PingFang SC", "Microsoft YaHei", sans-serif';
+      const padX = 10;
+      const boxW = Math.min(220, ctx.measureText(b.text).width + padX * 2);
+      const boxH = 24;
+      const bx = Math.max(8, Math.min(this.width - boxW - 8, center.x - boxW / 2));
+      const by = Math.max(8, center.y - this.cellSize * 0.62 - boxH - lift);
+
+      // 气泡底板
+      ctx.fillStyle = 'rgba(9, 16, 32, 0.92)';
+      ctx.strokeStyle = b.color || COLORS.cyan;
+      ctx.lineWidth = 1.2;
+      ctx.shadowColor = b.color || COLORS.cyan;
+      ctx.shadowBlur = 10;
+      ctx.beginPath();
+      ctx.roundRect(bx, by, boxW, boxH, 5);
+      ctx.fill();
+      ctx.stroke();
+
+      // 指向尖角
+      const tipX = Math.max(bx + 10, Math.min(bx + boxW - 10, center.x));
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = 'rgba(9, 16, 32, 0.92)';
+      ctx.beginPath();
+      ctx.moveTo(tipX - 5, by + boxH - 1);
+      ctx.lineTo(tipX, by + boxH + 5);
+      ctx.lineTo(tipX + 5, by + boxH - 1);
+      ctx.closePath();
+      ctx.fill();
+
+      // 文本
+      ctx.fillStyle = '#E6F1FF';
+      ctx.textAlign = 'center';
+      ctx.fillText(b.text, bx + boxW / 2, by + 16);
+      ctx.restore();
+    }
   }
 
   tracePolygon(ctx, sides, radius) {

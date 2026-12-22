@@ -52,6 +52,14 @@ const medalsGrid = document.getElementById('medals-grid');
 const eventBanner = document.getElementById('event-banner');
 const chipOverlay = document.getElementById('chip-overlay');
 const chipCards = document.getElementById('chip-cards');
+const negOverlay = document.getElementById('negotiation-overlay');
+const negAvatar = document.getElementById('neg-avatar');
+const negBadge = document.getElementById('neg-badge');
+const negSpeaker = document.getElementById('neg-speaker');
+const negMessage = document.getElementById('neg-message');
+const btnNegAccept = document.getElementById('btn-neg-accept');
+const btnNegReject = document.getElementById('btn-neg-reject');
+const popMorale = document.getElementById('pop-morale');
 
 // 胜利弹窗 & 图鉴弹窗
 const victoryOverlay = document.getElementById('victory-overlay');
@@ -270,8 +278,11 @@ function updateTowerPopover(snap) {
     return;
   }
 
-  // 若选中的塔、等级、索敌模式、金币均未变化，仅刷新实时战绩数字，避免销毁重建按钮吞掉点击事件
-  const popKey = `${tower.id}:${tower.type}:${tower.level}:${tower.targetMode || 'first'}:${snap.gold}`;
+  // 若选中的塔、等级、索敌模式、士气状态、金币均未变化，仅刷新实时战绩数字
+  const moraleBucket = Math.round((tower.morale ?? 78) / 5);
+  const strikeFlag = tower.strikeTimer > 0 ? 1 : 0;
+  const praiseCd = Math.ceil(tower.praiseCooldown || 0);
+  const popKey = `${tower.id}:${tower.type}:${tower.level}:${tower.targetMode || 'first'}:${snap.gold}:${moraleBucket}:${strikeFlag}:${praiseCd}:${tower.hasRivalry ? 1 : 0}`;
   if (popKey === lastPopoverKey && !popover.classList.contains('hidden')) {
     if (tower.type !== 'wall') {
       popCombatStats.innerHTML = `
@@ -298,6 +309,7 @@ function updateTowerPopover(snap) {
       <div>定位<strong>阻挡改道</strong></div>
       <div>改造<strong>保留差价</strong></div>
     `;
+    popMorale.classList.add('hidden');
     popTargetModes.classList.add('hidden');
     popCombatStats.classList.add('hidden');
     popPassive.classList.add('hidden');
@@ -338,6 +350,32 @@ function updateTowerPopover(snap) {
         <div>对空<strong style="color:#FF8FA8">仅对地</strong></div>
       `;
     }
+
+    // 自我意识炮塔士气栏与安抚交互（画大饼 / 发奖金）
+    const morale = Math.round(tower.morale ?? 78);
+    const moodText = tower.strikeTimer > 0
+      ? '罢工抗议中!'
+      : (tower.overclockTimer > 0 ? '奖金超频 +25%' : (morale >= 85 ? '亢奋 +18%' : (morale < 35 ? '摸鱼不满 -18%' : '正常值班')));
+    const moodColor = tower.strikeTimer > 0 ? '#FF3366' : (morale >= 85 || tower.overclockTimer > 0 ? '#FFD54F' : (morale < 35 ? '#FF9E44' : '#00E676'));
+    const pCd = Math.ceil(tower.praiseCooldown || 0);
+    const rivalryTag = tower.hasRivalry ? ' · ⚡冰火联动+15%' : '';
+
+    popMorale.classList.remove('hidden');
+    popMorale.innerHTML = `
+      <div class="morale-top">
+        <span style="color:${moodColor}">${moodText}${rivalryTag}</span>
+        <span>士气 ${morale}%</span>
+      </div>
+      <div class="morale-bar-track">
+        <div class="morale-bar-fill" style="width:${morale}%;background:${moodColor};"></div>
+      </div>
+      <div class="morale-btns">
+        <button type="button" class="morale-act-btn" id="btn-pop-praise" ${pCd > 0 ? 'disabled' : ''}>${pCd > 0 ? `画大饼 (${pCd}s)` : '画大饼 (免费)'}</button>
+        <button type="button" class="morale-act-btn bonus" id="btn-pop-bonus" ${snap.gold < 20 ? 'disabled' : ''}>发奖金 (20G)</button>
+      </div>
+    `;
+    popMorale.querySelector('#btn-pop-praise')?.addEventListener('click', () => engine.praiseTower(tower));
+    popMorale.querySelector('#btn-pop-bonus')?.addEventListener('click', () => engine.bonusTower(tower));
 
     // 索敌模式切换（仅对地塔隐藏“防空优先”）
     const availableModes = cfg.canHitAir === false
@@ -471,6 +509,23 @@ function syncUI(snap) {
       eventBanner.classList.remove('hidden');
     } else {
       eventBanner.classList.add('hidden');
+    }
+  }
+
+  // 奇想系统 B：敌军全息谈判弹窗
+  if (negOverlay) {
+    const neg = snap.activeNegotiation;
+    if (neg && snap.phase !== 'gameover') {
+      negAvatar.src = `./assets/sprites/${neg.speakerType}.png`;
+      negBadge.textContent = neg.badge;
+      negSpeaker.textContent = neg.speakerName;
+      negMessage.textContent = neg.message;
+      btnNegAccept.textContent = neg.acceptLabel;
+      btnNegReject.textContent = neg.rejectLabel;
+      btnNegAccept.disabled = Boolean(neg.cost && snap.gold < neg.cost);
+      negOverlay.classList.remove('hidden');
+    } else {
+      negOverlay.classList.add('hidden');
     }
   }
 
@@ -937,10 +992,12 @@ btnVictoryHome.addEventListener('click', () => {
   returnToStartScreen();
 });
 
-// 撤销建造 / 火力热力图 / 一键回收路障
+// 撤销建造 / 火力热力图 / 一键回收路障 / 敌军谈判抉择
 btnUndo.addEventListener('click', () => engine.undoLastBuild());
 btnHeatmap?.addEventListener('click', () => engine.toggleHeatmap());
 btnClearWalls?.addEventListener('click', () => engine.clearAllWalls());
+btnNegAccept?.addEventListener('click', () => engine.resolveNegotiation(true));
+btnNegReject?.addEventListener('click', () => engine.resolveNegotiation(false));
 
 // 星轨战术图鉴渲染与开关
 function renderCodex(tab = 'towers') {

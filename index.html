@@ -478,6 +478,26 @@
           </div>
         </div>
 
+        <!-- 奇想系统 B：敌军 AI 谈判官全息通讯弹窗 -->
+        <div id="negotiation-overlay" class="overlay hidden">
+          <div class="neg-modal">
+            <div class="neg-header">
+              <div class="neg-avatar-frame">
+                <img id="neg-avatar" src="./assets/sprites/tank.png" alt="敌军谈判官" />
+              </div>
+              <div class="neg-meta">
+                <span id="neg-badge" class="modal-badge victory">ENEMY HAIL · 加密通讯</span>
+                <h3 id="neg-speaker">重装先锋队长</h3>
+              </div>
+            </div>
+            <p id="neg-message" class="neg-message"></p>
+            <div class="neg-actions">
+              <button id="btn-neg-accept" class="btn btn-primary neg-btn">同意交易</button>
+              <button id="btn-neg-reject" class="btn btn-danger-ghost neg-btn">严词拒绝</button>
+            </div>
+          </div>
+        </div>
+
         <!-- 顶部巨型 BOSS 血条横幅 -->
         <div id="boss-bar" class="boss-bar hidden">
           <div class="boss-bar-top">
@@ -500,6 +520,7 @@
             <button id="pop-close" class="pop-close" title="关闭">×</button>
           </div>
           <div id="pop-stats" class="pop-stats"></div>
+          <div id="pop-morale" class="pop-morale hidden"></div>
           <div id="pop-target-modes" class="pop-target-modes hidden"></div>
           <div id="pop-combat-stats" class="pop-combat-stats hidden"></div>
           <div id="pop-passive" class="pop-passive hidden"></div>

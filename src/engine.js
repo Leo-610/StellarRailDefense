@@ -13,6 +13,7 @@ import {
   COMMANDERS,
   COMMANDER_SKILLS,
   ROGUELIKE_CHIPS,
+  TURRET_BANTER,
   ACHIEVEMENTS,
   DIFFICULTY_CONFIG,
   CAMPAIGN_VICTORY_WAVE,
@@ -368,6 +369,12 @@ export class GameEngine {
         targetMode: st.targetMode || 'first',
         totalDamage: Number(st.totalDamage) || 0,
         kills: Number(st.kills) || 0,
+        morale: 78,
+        strikeTimer: 0,
+        overclockTimer: 0,
+        praiseCooldown: 0,
+        hasRivalry: false,
+        airFrustrateCd: 0,
         angle: 0,
         cooldown: 0,
         recoil: 0,
@@ -474,6 +481,10 @@ export class GameEngine {
     this.activeChips = [];
     this.pendingChipChoices = null;
     this.activeBattleEvent = null;
+    this.activeNegotiation = null;
+    this.waveNegotiated = false;
+    this.waveElapsed = 0;
+    this.speechBubbles = [];
     this.dotTimer = 0;
 
     this.phase = 'prep';
@@ -524,7 +535,7 @@ export class GameEngine {
       this.lastFrameTime = now;
       this.visualTime += rawDt;
 
-      if (!this.isPaused && this.phase !== 'gameover') {
+      if (!this.isPaused && this.phase !== 'gameover' && this.phase !== 'victory' && !this.activeNegotiation) {
         const dt = rawDt * this.speedMultiplier;
         this.update(dt);
       }
@@ -590,7 +601,248 @@ export class GameEngine {
     if (b.fireRateMult) rate *= b.fireRateMult;
     if (this.activeBattleEvent?.id === 'ion_wind') rate *= 1.18;
     if (this.overdriveTimer > 0) rate *= COMMANDER_SKILLS.overdrive.fireRateBonus;
+    // 自我意识炮塔情绪加成
+    if (tower.overclockTimer > 0) rate *= 1.25;
+    else if ((tower.morale ?? 75) >= 85) rate *= 1.18;
+    else if ((tower.morale ?? 75) < 35) rate *= 0.82;
     return rate;
+  }
+
+  /** 为炮塔弹出科幻蓝图吐槽气泡 */
+  sayTowerBubble(tower, category, color = '#00F0FF') {
+    if (!tower || tower.type === 'wall') return;
+    const pool = TURRET_BANTER[tower.type]?.[category];
+    if (!pool || pool.length === 0) return;
+    const text = pool[Math.floor(Math.random() * pool.length)];
+    // 同塔只保留最新一条气泡
+    this.speechBubbles = this.speechBubbles.filter((b) => b.towerId !== tower.id);
+    this.speechBubbles.push({
+      towerId: tower.id,
+      col: tower.col,
+      row: tower.row,
+      text,
+      color,
+      life: 3.1,
+      maxLife: 3.1,
+    });
+  }
+
+  /** 调整炮塔士气并在降至 0 时触发罢工 */
+  adjustTowerMorale(tower, delta, reasonCategory = null) {
+    if (!tower || tower.type === 'wall') return;
+    const prev = tower.morale ?? 75;
+    tower.morale = Math.max(0, Math.min(100, prev + delta));
+    if (tower.morale === 0 && tower.strikeTimer <= 0) {
+      tower.strikeTimer = 4.2;
+      this.sayTowerBubble(tower, 'strike', '#FF3366');
+      this.sound.playError();
+    } else if (reasonCategory && Math.random() < 0.72) {
+      this.sayTowerBubble(tower, reasonCategory, delta < 0 ? '#FFB800' : '#00F0FF');
+    }
+  }
+
+  /** 玩家安抚炮塔：免费画大饼 / 夸奖 (12s CD) */
+  praiseTower(tower) {
+    if (!tower || tower.type === 'wall') return false;
+    if ((tower.praiseCooldown || 0) > 0) {
+      this.sound.playError();
+      this.notifyToast(`画大饼冷却中（剩余 ${Math.ceil(tower.praiseCooldown)}s）`, 'error');
+      return false;
+    }
+    tower.praiseCooldown = 12;
+    tower.strikeTimer = 0;
+    tower.morale = Math.min(100, (tower.morale ?? 75) + 32);
+    this.sayTowerBubble(tower, 'praised', '#00E676');
+    const pos = this.cellCenter(tower.col, tower.row);
+    this.particles.spawnHitSparks(pos.x, pos.y, '#00E676', 6);
+    this.sound.playBuild();
+    this.emitState();
+    return true;
+  }
+
+  /** 玩家发加班奖金 (20G)：立刻满士气 + 8 秒亢奋超频 */
+  bonusTower(tower) {
+    if (!tower || tower.type === 'wall') return false;
+    const cost = 20;
+    if (this.gold < cost) {
+      this.sound.playError();
+      this.notifyToast(`金币不足（发奖金需 ${cost}G）`, 'error');
+      return false;
+    }
+    this.gold -= cost;
+    tower.strikeTimer = 0;
+    tower.morale = 100;
+    tower.overclockTimer = 8.0;
+    this.sayTowerBubble(tower, 'bonus', '#FFD54F');
+    const pos = this.cellCenter(tower.col, tower.row);
+    this.particles.spawnShockwave(pos.x, pos.y, this.cellSize * 0.75, '#FFD54F');
+    this.sound.playUpgrade();
+    this.emitState();
+    return true;
+  }
+
+  /** 检测冰冻塔与导弹塔相邻的「冰火冤家联动」(+15% 伤害) */
+  updateTowerRivalries() {
+    for (const t of this.towers) t.hasRivalry = false;
+    for (const t of this.towers) {
+      if (t.type !== 'cryo' && t.type !== 'missile') continue;
+      const partnerType = t.type === 'cryo' ? 'missile' : 'cryo';
+      const partner = this.towers.find(
+        (o) => o.type === partnerType && Math.abs(o.col - t.col) + Math.abs(o.row - t.row) === 1
+      );
+      if (partner) {
+        t.hasRivalry = true;
+      }
+    }
+  }
+
+  /** 奇想系统 B：触发敌军 AI 谈判官通讯 */
+  maybeTriggerNegotiation() {
+    if (this.wave < 2 || this.waveNegotiated || this.activeNegotiation || this.enemies.length === 0) return;
+    this.waveNegotiated = true;
+
+    const hasWalls = this.towers.some((t) => t.type === 'wall');
+    const isBoss = this.wave % 5 === 0;
+    const bribe = Math.round(75 + this.wave * 14);
+
+    if (hasWalls && this.pathLength >= (this.basePathLength || 19) + 6 && Math.random() < 0.55) {
+      this.activeNegotiation = {
+        kind: 'toll_bribe',
+        speakerType: isBoss ? 'airboss' : 'tank',
+        speakerName: isBoss ? '敌方舰队谈判官' : '重装先锋队长',
+        badge: 'ENEMY HAIL · 过路费贿赂',
+        message: `“指挥官，你这 ${this.pathLength} 格蛇形迷宫走得我履带都冒烟了！我私人出 +${bribe}G 过路费，你拆掉 1 块路障让兄弟们喘口气行不行？”`,
+        acceptLabel: `收钱放行 (+${bribe}G / 拆1路障)`,
+        rejectLabel: '严词拒绝 (敌军暴怒加速 / 全塔士气+15)',
+        bribe,
+      };
+    } else if (Math.random() < 0.5) {
+      this.activeNegotiation = {
+        kind: 'defector_intel',
+        speakerType: 'walker',
+        speakerName: '叛逃步兵 · 049号',
+        badge: 'SECRET COMM · 敌军策反',
+        message: '“长官小声点！我不想给星际母舰卖命了！给我 40G 路费，我立刻黑掉场上所有队友的护盾，顺便瘫痪他们 20% 装甲！”',
+        acceptLabel: '支付 40G 策反 (破全盾 + 20% 干扰伤害)',
+        rejectLabel: '拒绝策反 (全塔士气+12)',
+        cost: 40,
+      };
+    } else {
+      this.activeNegotiation = {
+        kind: 'ransom_breach',
+        speakerType: isBoss ? 'boss' : 'fighter',
+        speakerName: isBoss ? '星轨巨兽先遣使' : '战机中队长',
+        badge: 'ULTIMATUM · 停火赎金',
+        message: `“别打了！我方愿上缴 +${bribe}G 军费换取 3.5 秒全员护盾掩护；如果你敢拒绝，我们的工兵将立刻爆破你 1 块合金路障！”`,
+        acceptLabel: `收下赎金 (+${bribe}G / 敌军获短暂护盾)`,
+        rejectLabel: '绝不妥协 (防线硬刚 / 全塔亢奋反击)',
+        bribe,
+      };
+    }
+
+    this.sound.playWaveStart(false);
+    this.emitState();
+  }
+
+  /** 处理玩家对敌军谈判的抉择 */
+  resolveNegotiation(accepted) {
+    const neg = this.activeNegotiation;
+    if (!neg) return;
+    this.activeNegotiation = null;
+
+    if (neg.kind === 'toll_bribe') {
+      if (accepted) {
+        this.gold += neg.bribe;
+        const walls = this.towers.filter((t) => t.type === 'wall');
+        if (walls.length > 0) {
+          const victim = walls[Math.floor(Math.random() * walls.length)];
+          const idx = this.towers.indexOf(victim);
+          if (idx !== -1) {
+            this.towers.splice(idx, 1);
+            this.blockedGrid[victim.row][victim.col] = false;
+            const p = this.cellCenter(victim.col, victim.row);
+            this.particles.spawnShockwave(p.x, p.y, this.cellSize * 0.9, '#FFB800');
+            const pathInfo = this.pathfinder.recompute(this.blockedGrid);
+            this.pathLength = pathInfo.pathLength;
+            this.rerouteAllEnemies();
+          }
+        }
+        this.sound.playUpgrade();
+        this.notifyToast(`已收取敌军过路费 +${neg.bribe}G，拆除 1 块合金路障！`, 'warning');
+      } else {
+        for (const e of this.enemies) {
+          if (!e.dead) e.speed *= 1.22;
+        }
+        for (const t of this.towers) {
+          if (t.type !== 'wall') this.adjustTowerMorale(t, 15, 'praised');
+        }
+        this.sound.playBuild();
+        this.notifyToast('拒绝贿赂！敌军恼羞成怒加速突击，我方全塔士气大振！', 'info');
+      }
+    } else if (neg.kind === 'defector_intel') {
+      if (accepted && this.gold >= (neg.cost || 40)) {
+        this.gold -= neg.cost || 40;
+        for (const e of this.enemies) {
+          if (e.dead) continue;
+          e.shield = 0;
+          this.applyDamage(e, Math.max(15, e.hp * 0.2), true, null);
+          this.particles.spawnHitSparks(e.x, e.y, '#00F0FF', 5);
+        }
+        this.sound.playIonCannon();
+        this.notifyToast('内鬼策反成功！全场敌军护盾已瘫痪并受损 20%！', 'success');
+      } else {
+        if (accepted) {
+          this.sound.playError();
+          this.notifyToast('金币不足 40G，策反失败！', 'error');
+        } else {
+          for (const t of this.towers) {
+            if (t.type !== 'wall') this.adjustTowerMorale(t, 12);
+          }
+          this.notifyToast('已拒绝敌方内鬼，全图炮塔士气 +12', 'info');
+        }
+      }
+    } else if (neg.kind === 'ransom_breach') {
+      if (accepted) {
+        this.gold += neg.bribe;
+        for (const e of this.enemies) {
+          if (!e.dead) {
+            const addShield = Math.round(e.maxHp * 0.35);
+            e.shield = Math.max(e.shield || 0, addShield);
+            e.maxShield = Math.max(e.maxShield || 0, addShield);
+          }
+        }
+        this.sound.playUpgrade();
+        this.notifyToast(`已收取赎金 +${neg.bribe}G，场上敌军撑起了临时护盾！`, 'warning');
+      } else {
+        // 敌方工兵爆破 1 块路障，但全图炮塔进入 4 秒亢奋反击！
+        const walls = this.towers.filter((t) => t.type === 'wall');
+        if (walls.length > 0) {
+          const victim = walls[Math.floor(Math.random() * walls.length)];
+          const idx = this.towers.indexOf(victim);
+          if (idx !== -1) {
+            this.towers.splice(idx, 1);
+            this.blockedGrid[victim.row][victim.col] = false;
+            const p = this.cellCenter(victim.col, victim.row);
+            this.particles.spawnShockwave(p.x, p.y, this.cellSize * 1.4, '#FF3366');
+            this.screenShake = Math.max(this.screenShake, 6);
+            this.sound.playExplosion();
+            const pathInfo = this.pathfinder.recompute(this.blockedGrid);
+            this.pathLength = pathInfo.pathLength;
+            this.rerouteAllEnemies();
+          }
+        }
+        for (const t of this.towers) {
+          if (t.type !== 'wall') {
+            t.overclockTimer = Math.max(t.overclockTimer || 0, 4.5);
+            t.morale = Math.min(100, (t.morale ?? 75) + 18);
+          }
+        }
+        this.notifyToast('绝不妥协！敌军爆破了 1 块路障，我方全塔进入 4.5s 亢奋反击！', 'warning');
+      }
+    }
+
+    this.saveMapProgress();
+    this.emitState();
   }
 
   setBuildType(type) {
@@ -799,6 +1051,8 @@ export class GameEngine {
     this.spawnTimer = 0.25;
     this.phase = 'combat';
     this.autoWaveDelay = 0;
+    this.waveNegotiated = false;
+    this.waveElapsed = 0;
     this.activeBattleEvent = waveData.battleEvent || null;
     this.nextWavePreview = generateWave(this.wave + 1);
     this.sound.setBgmMode(waveData.isBossWave ? 'boss' : 'combat');
@@ -858,6 +1112,12 @@ export class GameEngine {
       targetMode: 'first',
       totalDamage: 0,
       kills: 0,
+      morale: 78,
+      strikeTimer: 0,
+      overclockTimer: 0,
+      praiseCooldown: 0,
+      hasRivalry: false,
+      airFrustrateCd: 0,
       angle: 0,
       cooldown: 0,
       recoil: 0,
@@ -867,6 +1127,10 @@ export class GameEngine {
       laserBeam: null,
     };
     this.towers.push(tower);
+    this.updateTowerRivalries();
+    if (tower.hasRivalry) {
+      this.sayTowerBubble(tower, 'rivalry', '#5CE1FF');
+    }
     if (this.phase === 'prep') {
       this.undoStack.push({ towerId: tower.id, cost });
       if (this.undoStack.length > 40) this.undoStack.shift();
@@ -903,6 +1167,17 @@ export class GameEngine {
     this.gold -= cost;
     tower.level += 1;
     tower.totalInvested += cost;
+    tower.morale = Math.min(100, (tower.morale ?? 75) + 20);
+    tower.strikeTimer = 0;
+
+    // 偏心触发：附近比它等级低的同行塔会吃醋掉士气
+    for (const other of this.towers) {
+      if (other === tower || other.type === 'wall') continue;
+      const dist = Math.hypot(other.col - tower.col, other.row - tower.row);
+      if (dist <= 2.6 && other.level < tower.level) {
+        this.adjustTowerMorale(other, -14, 'jealous');
+      }
+    }
 
     const pos = this.cellCenter(tower.col, tower.row);
     this.particles.spawnShockwave(pos.x, pos.y, this.cellSize * 0.72, cfg.color);
@@ -958,6 +1233,18 @@ export class GameEngine {
     this.gold += refund;
     this.towers.splice(idx, 1);
     this.blockedGrid[tower.row][tower.col] = false;
+    this.updateTowerRivalries();
+
+    // 裁员恐慌：出售攻击塔时，周围 3 格内同事会紧张掉士气
+    if (tower.type !== 'wall') {
+      for (const other of this.towers) {
+        if (other.type === 'wall') continue;
+        const dist = Math.hypot(other.col - tower.col, other.row - tower.row);
+        if (dist <= 3.0) {
+          this.adjustTowerMorale(other, -16, 'layoff');
+        }
+      }
+    }
 
     if (this.selectedTower === tower) {
       this.selectedTower = null;
@@ -1104,7 +1391,13 @@ export class GameEngine {
       }
     }
 
-    // 1. 刷怪队列
+    // 1. 刷怪队列与敌军谈判触发检测
+    if (this.phase === 'combat') {
+      this.waveElapsed += dt;
+      if (!this.waveNegotiated && this.wave >= 2 && this.waveElapsed >= 4.2 && this.enemies.length >= 2) {
+        this.maybeTriggerNegotiation();
+      }
+    }
     if (this.phase === 'combat' && this.spawnQueue.length > 0) {
       this.spawnTimer -= dt;
       while (this.spawnQueue.length > 0 && this.spawnTimer <= 0) {
@@ -1159,8 +1452,12 @@ export class GameEngine {
       if (this.enemies[i].dead) this.enemies.splice(i, 1);
     }
 
-    // 6. 粒子更新
+    // 6. 粒子与吐槽气泡更新
     this.particles.update(dt);
+    for (let i = this.speechBubbles.length - 1; i >= 0; i--) {
+      this.speechBubbles[i].life -= dt;
+      if (this.speechBubbles[i].life <= 0) this.speechBubbles.splice(i, 1);
+    }
 
     // 7. 悬停预览实时更新
     if (this.hoverCell && this.selectedBuildType && this.enemies.length > 0) {
@@ -1424,6 +1721,30 @@ export class GameEngine {
       if (tower.recoil > 0) tower.recoil = Math.max(0, tower.recoil - dt * 28);
       if (tower.attackPulse > 0) tower.attackPulse = Math.max(0, tower.attackPulse - dt * 4.2);
       if (tower.cooldown > 0) tower.cooldown -= dt;
+      if (tower.praiseCooldown > 0) tower.praiseCooldown = Math.max(0, tower.praiseCooldown - dt);
+      if (tower.overclockTimer > 0) tower.overclockTimer = Math.max(0, tower.overclockTimer - dt);
+      if (tower.airFrustrateCd > 0) tower.airFrustrateCd = Math.max(0, tower.airFrustrateCd - dt);
+
+      // 罢工中：停止开火直到倒计时结束或玩家安抚
+      if (tower.strikeTimer > 0) {
+        tower.strikeTimer = Math.max(0, tower.strikeTimer - dt);
+        tower.laserBeam = null;
+        if (tower.strikeTimer <= 0) {
+          tower.morale = 48;
+        }
+        continue;
+      }
+
+      // 机枪塔打不到头顶飞过的战机时会焦虑吐槽
+      if (tower.type === 'gatling' && tower.airFrustrateCd <= 0) {
+        const overheadAir = this.enemies.find(
+          (e) => !e.dead && e.flying && Math.hypot(e.x - pos.x, e.y - pos.y) <= rangePx * 0.9
+        );
+        if (overheadAir) {
+          tower.airFrustrateCd = 9.0;
+          this.adjustTowerMorale(tower, -8, 'airFrustrated');
+        }
+      }
 
       // 棱镜激光塔
       if (tower.type === 'laser') {
@@ -1748,6 +2069,9 @@ export class GameEngine {
     if (this.activeBattleEvent?.id === 'cryo_storm' && sourceTower && sourceTower.type === 'cryo') {
       dmg *= 1.25;
     }
+    if (sourceTower?.hasRivalry) {
+      dmg *= 1.15;
+    }
     const antiAirStacks = this.getChipCount('anti_air_matrix');
     if (antiAirStacks > 0 && enemy.flying) {
       dmg *= 1 + 0.35 * antiAirStacks;
@@ -1801,7 +2125,12 @@ export class GameEngine {
           }
         }
       }
-      if (sourceTower) sourceTower.kills += 1;
+      if (sourceTower) {
+        sourceTower.kills += 1;
+        if (sourceTower.kills % 6 === 0) {
+          this.adjustTowerMorale(sourceTower, 10, 'killSpree');
+        }
+      }
 
       const cfg = ENEMY_CONFIG[enemy.type];
       const isBossUnit = enemy.type === 'boss' || enemy.type === 'airboss';
@@ -1899,6 +2228,7 @@ export class GameEngine {
       activeSkillMode: this.activeSkillMode,
       overdriveActive: this.overdriveTimer > 0,
       showHeatmap: this.showHeatmap,
+      speechBubbles: this.speechBubbles,
       gold: this.gold,
       baseHitFlash: this.baseHitFlash,
       screenShake: this.screenShake,
@@ -1938,6 +2268,7 @@ export class GameEngine {
       activeChips: [...(this.activeChips || [])],
       pendingChipChoices: this.pendingChipChoices,
       activeBattleEvent: this.activeBattleEvent,
+      activeNegotiation: this.activeNegotiation,
       showHeatmap: this.showHeatmap,
       lastVictoryStars: this.lastVictoryStars,
       canUndo: this.phase === 'prep' && this.undoStack.length > 0,
