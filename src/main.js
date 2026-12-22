@@ -50,6 +50,7 @@ const btnStartMedals = document.getElementById('btn-start-medals');
 const modalMedals = document.getElementById('modal-medals');
 const medalsGrid = document.getElementById('medals-grid');
 const eventBanner = document.getElementById('event-banner');
+const gambleBanner = document.getElementById('gamble-banner');
 const chipOverlay = document.getElementById('chip-overlay');
 const chipCards = document.getElementById('chip-cards');
 const negOverlay = document.getElementById('negotiation-overlay');
@@ -282,7 +283,8 @@ function updateTowerPopover(snap) {
   const moraleBucket = Math.round((tower.morale ?? 78) / 5);
   const strikeFlag = tower.strikeTimer > 0 ? 1 : 0;
   const praiseCd = Math.ceil(tower.praiseCooldown || 0);
-  const popKey = `${tower.id}:${tower.type}:${tower.level}:${tower.targetMode || 'first'}:${snap.gold}:${moraleBucket}:${strikeFlag}:${praiseCd}:${tower.hasRivalry ? 1 : 0}`;
+  const fusions = engine.getAvailableFusions(tower);
+  const popKey = `${tower.id}:${tower.type}:${tower.level}:${tower.fusionId || ''}:${tower.targetMode || 'first'}:${snap.gold}:${moraleBucket}:${strikeFlag}:${praiseCd}:${tower.hasRivalry ? 1 : 0}:${fusions.length}`;
   if (popKey === lastPopoverKey && !popover.classList.contains('hidden')) {
     if (tower.type !== 'wall') {
       popCombatStats.innerHTML = `
@@ -299,9 +301,9 @@ function updateTowerPopover(snap) {
   const refund = Math.floor(tower.totalInvested * INITIAL_STATE.sellRefundRate);
   const effRange = engine.getTowerEffectiveRange(tower).toFixed(1);
 
-  popName.textContent = cfg.name;
-  popName.style.color = cfg.color;
-  popLevel.textContent = tower.type === 'wall' ? '墙体' : `LV.${tower.level}`;
+  popName.textContent = tower.fusionName || cfg.name;
+  popName.style.color = tower.fusionId ? '#FFD54F' : cfg.color;
+  popLevel.textContent = tower.type === 'wall' ? '墙体' : (tower.fusionId ? '★ 违禁融合' : `LV.${tower.level}`);
   popBoost.classList.toggle('hidden', !tower.isBoosted);
 
   if (tower.type === 'wall') {
@@ -343,11 +345,14 @@ function updateTowerPopover(snap) {
         <div>冻结<strong>${stats.freezeDuration > 0 ? `${stats.freezeDuration}s` : 'Lv.2解锁'}</strong></div>
       `;
     } else {
+      const airLabel = tower.fusionId === 'aa_gatling'
+        ? '<strong style="color:#00F0FF">全空域防空</strong>'
+        : '<strong style="color:#FF8FA8">仅对地</strong>';
       popStats.innerHTML = `
         <div>伤害<strong>${stats.damage}</strong></div>
         <div>射程<strong>${effRange} 格</strong></div>
         <div>射速<strong>${engine.getTowerEffectiveFireRate(tower).toFixed(1)}/s</strong></div>
-        <div>对空<strong style="color:#FF8FA8">仅对地</strong></div>
+        <div>对空${airLabel}</div>
       `;
     }
 
@@ -377,8 +382,8 @@ function updateTowerPopover(snap) {
     popMorale.querySelector('#btn-pop-praise')?.addEventListener('click', () => engine.praiseTower(tower));
     popMorale.querySelector('#btn-pop-bonus')?.addEventListener('click', () => engine.bonusTower(tower));
 
-    // 索敌模式切换（仅对地塔隐藏“防空优先”）
-    const availableModes = cfg.canHitAir === false
+    // 索敌模式切换（仅对地塔隐藏“防空优先”；圆梦防空机枪已解锁防空！）
+    const availableModes = (cfg.canHitAir === false && tower.fusionId !== 'aa_gatling')
       ? TARGET_MODES.filter((m) => m.id !== 'air')
       : TARGET_MODES;
     popTargetModes.classList.remove('hidden');
@@ -439,10 +444,22 @@ function updateTowerPopover(snap) {
     upBtn.addEventListener('click', () => engine.upgradeTower(tower));
     popActions.appendChild(upBtn);
   } else {
+    // 满级塔可检测相邻 Lv.3 搭档进行「黑市违禁融合」
+    for (const f of fusions) {
+      const fBtn = document.createElement('button');
+      fBtn.className = 'pop-btn fusion';
+      fBtn.disabled = snap.gold < f.recipe.cost;
+      fBtn.title = f.recipe.desc;
+      fBtn.innerHTML = `<span>⚡ 违禁融合 → ${f.recipe.name}</span><span class="amber">${f.recipe.cost}G</span>`;
+      fBtn.addEventListener('click', () => engine.fuseTowers(tower, f.partner.id, f.recipe.id));
+      popActions.appendChild(fBtn);
+    }
     const maxBtn = document.createElement('button');
     maxBtn.className = 'pop-btn';
     maxBtn.disabled = true;
-    maxBtn.innerHTML = `<span>已满级觉醒</span><span class="cyan">MAX</span>`;
+    maxBtn.innerHTML = tower.fusionId
+      ? `<span>违禁融合体已觉醒</span><span class="amber">FUSED</span>`
+      : `<span>已满级觉醒（相邻满级塔可融合）</span><span class="cyan">MAX</span>`;
     popActions.appendChild(maxBtn);
   }
 
@@ -509,6 +526,16 @@ function syncUI(snap) {
       eventBanner.classList.remove('hidden');
     } else {
       eventBanner.classList.add('hidden');
+    }
+  }
+
+  // BOSS 生死豪赌 5 秒倒计时横幅
+  if (gambleBanner) {
+    if (snap.activeBossGamble && snap.phase === 'combat') {
+      gambleBanner.textContent = `🎲 BOSS 生死豪赌倒计时：撑住 ${snap.activeBossGamble.timer.toFixed(1)}s 即赢 +${snap.activeBossGamble.rewardGold}G 与额外芯片！`;
+      gambleBanner.classList.remove('hidden');
+    } else {
+      gambleBanner.classList.add('hidden');
     }
   }
 

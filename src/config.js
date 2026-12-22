@@ -306,6 +306,59 @@ export const BATTLE_EVENTS = [
     desc: '推进增幅：全图防御塔射速 +18%',
     color: '#00F0FF',
   },
+  {
+    id: 'gravity_flip',
+    name: '奇想异象 · 重力倒置',
+    desc: '空地法则反转：星际战机迫降走迷宫，重装坦克浮空直线飞越墙体！',
+    color: '#D500F9',
+    isAnomaly: true,
+  },
+  {
+    id: 'defector_vanguard',
+    name: '奇想异象 · 叛变先锋',
+    desc: '1 辆敌方重装坦克觉醒倒戈，沿迷宫逆向冲锋碾碎沿途敌军！',
+    color: '#00E676',
+    isAnomaly: true,
+  },
+];
+
+/**
+ * 奇想系统 #4：违禁黑市融合配方（两座相邻 Lv.3 满级塔非法拼装）
+ */
+export const FUSION_RECIPES = [
+  {
+    id: 'prism_frost',
+    name: '极光折射棱镜',
+    types: ['laser', 'cryo'],
+    resultBase: 'laser',
+    cost: 60,
+    color: '#5CE1FF',
+    accent: '#E2C2FF',
+    desc: '激光命中减速/冻结敌人时向周围折射 3 道冰霜副光束',
+    quote: '极寒与棱镜完美融合，折射一切！',
+  },
+  {
+    id: 'emp_nuke',
+    name: 'EMP 震荡核井',
+    types: ['missile', 'tesla'],
+    resultBase: 'missile',
+    cost: 60,
+    color: '#FF3366',
+    accent: '#00F0FF',
+    desc: '导弹爆炸同步释放全屏 EMP 脉冲，强力减速并震慑空中目标',
+    quote: '核爆配雷电，这就是黑市违禁科技！',
+  },
+  {
+    id: 'aa_gatling',
+    name: '圆梦防空机枪',
+    types: ['gatling', 'tesla'],
+    resultBase: 'gatling',
+    cost: 50,
+    color: '#FFB800',
+    accent: '#00F0FF',
+    desc: '彻底解锁全空域对空能力 + 射速 +35% + 双发高能穿甲曳光弹',
+    quote: '老板！我终于能打飞机了！！',
+  },
 ];
 
 /**
@@ -674,10 +727,15 @@ export function generateWave(waveNumber) {
     }
   }
 
-  // 第 4 波起，每 3 波或随机触发一次战场事件
+  // 第 3 波起周期性触发奇想异象波（重力倒置 / 叛变先锋）或普通战场事件
   let battleEvent = null;
-  if (waveNumber >= 4 && waveNumber % 3 === 1) {
-    battleEvent = BATTLE_EVENTS[(Math.floor(waveNumber / 3) - 1) % BATTLE_EVENTS.length];
+  if (waveNumber === 3 || (waveNumber > 3 && waveNumber % 4 === 3)) {
+    battleEvent = BATTLE_EVENTS.find((e) => e.id === 'gravity_flip');
+  } else if (waveNumber >= 6 && waveNumber % 4 === 2) {
+    battleEvent = BATTLE_EVENTS.find((e) => e.id === 'defector_vanguard');
+  } else if (waveNumber >= 4 && waveNumber % 3 === 1) {
+    const normals = BATTLE_EVENTS.filter((e) => !e.isAnomaly);
+    battleEvent = normals[(Math.floor(waveNumber / 3) - 1) % normals.length];
   }
 
   const label = waveNumber % 5 === 0

@@ -13,6 +13,7 @@ import {
   COMMANDERS,
   COMMANDER_SKILLS,
   ROGUELIKE_CHIPS,
+  FUSION_RECIPES,
   TURRET_BANTER,
   ACHIEVEMENTS,
   DIFFICULTY_CONFIG,
@@ -321,6 +322,8 @@ export class GameEngine {
           col: t.col,
           row: t.row,
           level: t.level,
+          fusionId: t.fusionId || null,
+          fusionName: t.fusionName || null,
           totalInvested: t.totalInvested,
           targetMode: t.targetMode || 'first',
           totalDamage: Math.round(t.totalDamage || 0),
@@ -364,6 +367,8 @@ export class GameEngine {
         col: st.col,
         row: st.row,
         level: Math.max(1, Math.min(TOWER_CONFIG[st.type].maxLevel, st.level || 1)),
+        fusionId: st.fusionId || null,
+        fusionName: st.fusionName || null,
         totalInvested: st.totalInvested || TOWER_CONFIG[st.type].cost,
         isBoosted: this.isBoostCell(st.col, st.row),
         targetMode: st.targetMode || 'first',
@@ -482,6 +487,9 @@ export class GameEngine {
     this.pendingChipChoices = null;
     this.activeBattleEvent = null;
     this.activeNegotiation = null;
+    this.activeBossGamble = null;
+    this.defectors = [];
+    this.waveDefectorSpawned = false;
     this.waveNegotiated = false;
     this.waveElapsed = 0;
     this.speechBubbles = [];
@@ -601,11 +609,110 @@ export class GameEngine {
     if (b.fireRateMult) rate *= b.fireRateMult;
     if (this.activeBattleEvent?.id === 'ion_wind') rate *= 1.18;
     if (this.overdriveTimer > 0) rate *= COMMANDER_SKILLS.overdrive.fireRateBonus;
-    // 自我意识炮塔情绪加成
+    // 自我意识炮塔情绪加成 + 融合塔射速加成
+    if (tower.fusionId === 'aa_gatling') rate *= 1.35;
     if (tower.overclockTimer > 0) rate *= 1.25;
     else if ((tower.morale ?? 75) >= 85) rate *= 1.18;
     else if ((tower.morale ?? 75) < 35) rate *= 0.82;
     return rate;
+  }
+
+  /** 奇想 #4：查找与选中 Lv.3 满级塔相邻的可违禁融合配方 */
+  getAvailableFusions(tower) {
+    if (!tower || tower.level < 3 || tower.fusionId || tower.type === 'wall') return [];
+    const results = [];
+    for (const recipe of FUSION_RECIPES) {
+      if (!recipe.types.includes(tower.type)) continue;
+      const neededType = recipe.types[0] === tower.type ? recipe.types[1] : recipe.types[0];
+      const partner = this.towers.find(
+        (o) =>
+          o !== tower &&
+          o.type === neededType &&
+          o.level >= 3 &&
+          !o.fusionId &&
+          Math.abs(o.col - tower.col) + Math.abs(o.row - tower.row) === 1
+      );
+      if (partner) {
+        results.push({ recipe, partner });
+      }
+    }
+    return results;
+  }
+
+  /** 执行黑市违禁融合 */
+  fuseTowers(tower, partnerId, recipeId) {
+    if (!tower || tower.level < 3 || tower.fusionId || this.phase === 'gameover') return false;
+    const recipe = FUSION_RECIPES.find((r) => r.id === recipeId);
+    const partner = this.towers.find((t) => t.id === partnerId);
+    if (!recipe || !partner || partner.level < 3 || partner.fusionId) return false;
+
+    if (this.gold < recipe.cost) {
+      this.sound.playError();
+      this.notifyToast(`金币不足（违禁融合需 ${recipe.cost}G）`, 'error');
+      return false;
+    }
+
+    this.gold -= recipe.cost;
+    const pIdx = this.towers.indexOf(partner);
+    if (pIdx !== -1) {
+      this.towers.splice(pIdx, 1);
+      this.blockedGrid[partner.row][partner.col] = false;
+    }
+
+    tower.type = recipe.resultBase;
+    tower.fusionId = recipe.id;
+    tower.fusionName = recipe.name;
+    tower.totalInvested += recipe.cost + Math.floor(partner.totalInvested * 0.5);
+    tower.morale = 100;
+    tower.strikeTimer = 0;
+    tower.overclockTimer = 10;
+
+    const pathInfo = this.pathfinder.recompute(this.blockedGrid);
+    this.pathLength = pathInfo.pathLength;
+    this.rerouteAllEnemies();
+    this.updateTowerRivalries();
+
+    const pos = this.cellCenter(tower.col, tower.row);
+    this.particles.spawnShockwave(pos.x, pos.y, this.cellSize * 1.5, recipe.color);
+    this.particles.spawnShockwave(pos.x, pos.y, this.cellSize * 1.0, recipe.accent);
+    this.screenShake = Math.max(this.screenShake, 5.5);
+    this.sound.playVictory();
+
+    this.speechBubbles = this.speechBubbles.filter((b) => b.towerId !== tower.id);
+    this.speechBubbles.push({
+      towerId: tower.id,
+      col: tower.col,
+      row: tower.row,
+      text: recipe.quote,
+      color: recipe.color,
+      life: 4.0,
+      maxLife: 4.0,
+    });
+    this.notifyToast(`⚡ 违禁融合成功！「${recipe.name}」诞生！`, 'success');
+    this.saveMapProgress();
+    this.emitState();
+    return true;
+  }
+
+  /** 奇想 #1：生成叛变友军重装坦克（沿迷宫逆向往虫洞冲锋，碾压沿途敌军） */
+  spawnDefectorTank() {
+    const path = this.pathfinder.mainPath;
+    if (!path || path.length < 2) return;
+    const reversed = [...path].reverse();
+    const start = this.cellCenter(reversed[0].col, reversed[0].row);
+    this.defectors.push({
+      id: this.nextEntityId++,
+      x: start.x,
+      y: start.y,
+      angle: Math.PI,
+      path: reversed,
+      wpIdx: 1,
+      speed: 2.3,
+      damage: 240 + this.wave * 40,
+      hitIds: new Set(),
+    });
+    this.sound.playOverdrive();
+    this.notifyToast('⚡ 叛变先锋登场！1 辆友军重装坦克正沿迷宫逆向碾压敌军！', 'success');
   }
 
   /** 为炮塔弹出科幻蓝图吐槽气泡 */
@@ -749,6 +856,34 @@ export class GameEngine {
     const neg = this.activeNegotiation;
     if (!neg) return;
     this.activeNegotiation = null;
+
+    if (neg.kind === 'boss_gamble') {
+      const boss = this.enemies.find((e) => !e.dead && e.id === neg.bossId);
+      if (accepted && boss) {
+        const combatTowers = this.towers.filter((t) => t.type !== 'wall');
+        const shuffled = [...combatTowers].sort(() => Math.random() - 0.5);
+        const halfCount = Math.max(1, Math.floor(shuffled.length / 2));
+        for (let i = 0; i < halfCount; i++) {
+          shuffled[i].gambleLockTimer = 5.0;
+          shuffled[i].laserBeam = null;
+        }
+        this.activeBossGamble = {
+          bossId: boss.id,
+          timer: 5.0,
+          maxTimer: 5.0,
+          rewardGold: 400,
+        };
+        this.sound.playOverdrive();
+        this.notifyToast(`生死豪赌开始！${halfCount} 座炮塔强制停火 5 秒，撑住即赢 +400G 与芯片！`, 'warning');
+      } else if (boss) {
+        const addShield = Math.round(boss.maxHp * 0.1);
+        boss.shield = (boss.shield || 0) + addShield;
+        boss.maxShield = Math.max(boss.maxShield || 0, boss.shield);
+        this.notifyToast('拒绝豪赌！BOSS 嘲讽并展开了临时护盾，继续稳健推进！', 'info');
+      }
+      this.emitState();
+      return;
+    }
 
     if (neg.kind === 'toll_bribe') {
       if (accepted) {
@@ -1052,7 +1187,10 @@ export class GameEngine {
     this.phase = 'combat';
     this.autoWaveDelay = 0;
     this.waveNegotiated = false;
+    this.waveDefectorSpawned = false;
     this.waveElapsed = 0;
+    this.activeBossGamble = null;
+    this.defectors = [];
     this.activeBattleEvent = waveData.battleEvent || null;
     this.nextWavePreview = generateWave(this.wave + 1);
     this.sound.setBgmMode(waveData.isBossWave ? 'boss' : 'combat');
@@ -1331,11 +1469,20 @@ export class GameEngine {
     const maxHp = Math.round(cfg.hp * item.hpScale * diff.hpMult);
     const maxShield = item.eliteTrait === 'shield' ? Math.round(maxHp * 0.45) : 0;
 
+    // 奇想异象 #1：重力倒置波（星际战机迫降走迷宫，重装坦克浮空直线飞越墙体！）
+    let isFlying = Boolean(cfg.flying);
+    if (this.activeBattleEvent?.id === 'gravity_flip') {
+      if (item.type === 'fighter') isFlying = false;
+      else if (item.type === 'tank') isFlying = true;
+    }
+
     this.enemies.push({
       id: this.nextEntityId++,
       type: item.type,
       eliteTrait: item.eliteTrait || null,
-      flying: Boolean(cfg.flying),
+      flying: isFlying,
+      gravityFlipped: this.activeBattleEvent?.id === 'gravity_flip' && (item.type === 'fighter' || item.type === 'tank'),
+      gambleTriggered: false,
       stageIdx: 0,
       x: startPos.x,
       y: startPos.y,
@@ -1349,8 +1496,8 @@ export class GameEngine {
       score: Math.round(cfg.score * diff.scoreMult),
       lifeCost: cfg.lifeCost,
       angle: 0,
-      targetCol: cfg.flying ? this.exit.col : (next ? next.col : this.exit.col),
-      targetRow: cfg.flying ? this.exit.row : (next ? next.row : this.exit.row),
+      targetCol: isFlying ? this.exit.col : (next ? next.col : this.exit.col),
+      targetRow: isFlying ? this.exit.row : (next ? next.row : this.exit.row),
       lastDir: next ? { dc: next.dc, dr: next.dr } : { dc: 1, dr: 0 },
       slowFactor: 1,
       slowTimer: 0,
@@ -1391,13 +1538,75 @@ export class GameEngine {
       }
     }
 
-    // 1. 刷怪队列与敌军谈判触发检测
+    // 1. 刷怪队列、叛变先锋与敌军谈判触发检测
     if (this.phase === 'combat') {
       this.waveElapsed += dt;
+      if (
+        this.activeBattleEvent?.id === 'defector_vanguard' &&
+        !this.waveDefectorSpawned &&
+        this.waveElapsed >= 1.6
+      ) {
+        this.waveDefectorSpawned = true;
+        this.spawnDefectorTank();
+      }
       if (!this.waveNegotiated && this.wave >= 2 && this.waveElapsed >= 4.2 && this.enemies.length >= 2) {
         this.maybeTriggerNegotiation();
       }
     }
+
+    // 1.2 更新 BOSS 生死豪赌 5 秒倒计时
+    if (this.activeBossGamble) {
+      this.activeBossGamble.timer -= dt;
+      const boss = this.enemies.find((e) => !e.dead && e.id === this.activeBossGamble.bossId);
+      if (!boss) {
+        this.activeBossGamble = null;
+      } else if (this.activeBossGamble.timer <= 0) {
+        const reward = this.activeBossGamble.rewardGold;
+        this.activeBossGamble = null;
+        this.gold += reward;
+        this.particles.spawnIonBeam(boss.x, boss.y, this.cellSize * 3.0);
+        this.sound.playIonCannon();
+        boss.shield = 0;
+        this.applyDamage(boss, boss.hp + 99999, true, null);
+        this.notifyToast(`豪赌大获全胜！BOSS 履行赌约当场自爆，赢得 +${reward}G 与额外芯片！`, 'success');
+        this.rollChipChoices();
+      }
+    }
+
+    // 1.3 更新友军叛变重装坦克（沿迷宫逆向碾压敌军）
+    for (let i = this.defectors.length - 1; i >= 0; i--) {
+      const def = this.defectors[i];
+      if (def.wpIdx >= def.path.length) {
+        this.defectors.splice(i, 1);
+        continue;
+      }
+      const targetPos = this.cellCenter(def.path[def.wpIdx].col, def.path[def.wpIdx].row);
+      const dx = targetPos.x - def.x;
+      const dy = targetPos.y - def.y;
+      const dist = Math.hypot(dx, dy);
+      const step = def.speed * this.cellSize * dt;
+      if (dist > 0.01) def.angle = Math.atan2(dy, dx);
+      if (dist <= step) {
+        def.x = targetPos.x;
+        def.y = targetPos.y;
+        def.wpIdx += 1;
+      } else {
+        def.x += (dx / dist) * step;
+        def.y += (dy / dist) * step;
+      }
+
+      // 撞击附近敌军造成巨额碾压伤害
+      for (const enemy of this.enemies) {
+        if (enemy.dead || enemy.flying || def.hitIds.has(enemy.id)) continue;
+        if (Math.hypot(enemy.x - def.x, enemy.y - def.y) <= this.cellSize * 0.72) {
+          def.hitIds.add(enemy.id);
+          this.particles.spawnShockwave(enemy.x, enemy.y, this.cellSize * 0.85, '#00E676');
+          this.sound.playExplosion();
+          this.applyDamage(enemy, def.damage, true, null);
+        }
+      }
+    }
+
     if (this.phase === 'combat' && this.spawnQueue.length > 0) {
       this.spawnTimer -= dt;
       while (this.spawnQueue.length > 0 && this.spawnTimer <= 0) {
@@ -1466,7 +1675,7 @@ export class GameEngine {
 
     // 8. 定期刷新 HUD（冷却读秒 / BOSS 血条 / 选中塔伤害统计）
     this.uiSyncTimer += dt;
-    if (this.uiSyncTimer >= 0.16 && (skillTicked || this.selectedTower || this.hasActiveBoss())) {
+    if (this.uiSyncTimer >= 0.16 && (skillTicked || this.selectedTower || this.hasActiveBoss() || this.activeBossGamble)) {
       this.uiSyncTimer = 0;
       this.emitState();
     }
@@ -1654,7 +1863,7 @@ export class GameEngine {
     const pos = this.cellCenter(tower.col, tower.row);
     const rangeSq = rangePx * rangePx;
     const mode = tower.targetMode || 'first';
-    const canHitAir = TOWER_CONFIG[tower.type]?.canHitAir !== false;
+    const canHitAir = tower.fusionId === 'aa_gatling' ? true : (TOWER_CONFIG[tower.type]?.canHitAir !== false);
 
     let best = null;
     let bestMetric = Infinity;
@@ -1724,19 +1933,26 @@ export class GameEngine {
       if (tower.praiseCooldown > 0) tower.praiseCooldown = Math.max(0, tower.praiseCooldown - dt);
       if (tower.overclockTimer > 0) tower.overclockTimer = Math.max(0, tower.overclockTimer - dt);
       if (tower.airFrustrateCd > 0) tower.airFrustrateCd = Math.max(0, tower.airFrustrateCd - dt);
+      if (tower.gambleLockTimer > 0) {
+        tower.gambleLockTimer = Math.max(0, tower.gambleLockTimer - dt);
+        tower.laserBeam = null;
+        tower.refractBeams = null;
+        continue;
+      }
 
       // 罢工中：停止开火直到倒计时结束或玩家安抚
       if (tower.strikeTimer > 0) {
         tower.strikeTimer = Math.max(0, tower.strikeTimer - dt);
         tower.laserBeam = null;
+        tower.refractBeams = null;
         if (tower.strikeTimer <= 0) {
           tower.morale = 48;
         }
         continue;
       }
 
-      // 机枪塔打不到头顶飞过的战机时会焦虑吐槽
-      if (tower.type === 'gatling' && tower.airFrustrateCd <= 0) {
+      // 机枪塔打不到头顶飞过的战机时会焦虑吐槽（融合为圆梦防空机枪后彻底告别焦虑！）
+      if (tower.type === 'gatling' && tower.fusionId !== 'aa_gatling' && tower.airFrustrateCd <= 0) {
         const overheadAir = this.enemies.find(
           (e) => !e.dead && e.flying && Math.hypot(e.x - pos.x, e.y - pos.y) <= rangePx * 0.9
         );
@@ -1789,12 +2005,32 @@ export class GameEngine {
             heat: tower.laserHeat,
           };
 
+          // 奇想融合 #4：极光折射棱镜（命中减速/冻结敌人或持续锁定时折射 3 道冰霜副光束！）
+          if (tower.fusionId === 'prism_frost') {
+            const refracts = [];
+            const rRange = cs * 3.3;
+            for (const other of this.enemies) {
+              if (other.dead || other.id === target.id) continue;
+              if (Math.hypot(other.x - target.x, other.y - target.y) <= rRange) {
+                other.slowFactor = Math.min(other.slowFactor, 0.55);
+                other.slowTimer = Math.max(other.slowTimer, 1.5);
+                this.applyDamage(other, dmg * 0.52, true, tower);
+                refracts.push({ x1: target.x, y1: target.y, x2: other.x, y2: other.y });
+                if (refracts.length >= 3) break;
+              }
+            }
+            tower.refractBeams = refracts;
+          } else {
+            tower.refractBeams = null;
+          }
+
           if (Math.random() < dt * 18) {
             this.particles.spawnHitSparks(target.x, target.y, '#E2C2FF', 1);
           }
           this.sound.playLaserBurn(tower.laserHeat);
         } else {
           tower.laserBeam = null;
+          tower.refractBeams = null;
           tower.laserHeat = Math.max(0, tower.laserHeat - dt * 1.5);
         }
         continue;
@@ -1816,19 +2052,25 @@ export class GameEngine {
         const muzzleX = pos.x + Math.cos(tower.angle) * (cs * 0.36);
         const muzzleY = pos.y + Math.sin(tower.angle) * (cs * 0.36);
 
-        this.projectiles.push({
-          kind: 'bullet',
-          x: muzzleX,
-          y: muzzleY,
-          angle: tower.angle,
-          speed: cfg.projectileSpeed,
-          damage: stats.damage,
-          armorPierceRatio: stats.armorPierceBonus || 0,
-          sourceTower: tower,
-          targetId: target.id,
-          lastX: target.x,
-          lastY: target.y,
-        });
+        const shotCount = tower.fusionId === 'aa_gatling' ? 2 : 1;
+        for (let s = 0; s < shotCount; s++) {
+          const offset = shotCount === 2 ? (s === 0 ? -5 : 5) : 0;
+          const perpX = -Math.sin(tower.angle) * offset;
+          const perpY = Math.cos(tower.angle) * offset;
+          this.projectiles.push({
+            kind: 'bullet',
+            x: muzzleX + perpX,
+            y: muzzleY + perpY,
+            angle: tower.angle,
+            speed: cfg.projectileSpeed * (tower.fusionId === 'aa_gatling' ? 1.2 : 1),
+            damage: stats.damage,
+            armorPierceRatio: tower.fusionId === 'aa_gatling' ? 0.75 : (stats.armorPierceBonus || 0),
+            sourceTower: tower,
+            targetId: target.id,
+            lastX: target.x,
+            lastY: target.y,
+          });
+        }
         this.particles.spawnMuzzleFlash(muzzleX, muzzleY, tower.angle, '#FFE082', 11);
         this.particles.spawnShellCasing(pos.x, pos.y, tower.angle);
         this.sound.playGatling();
@@ -1852,6 +2094,7 @@ export class GameEngine {
           damage: stats.damage,
           splashRadius: stats.splashRadius * cs,
           clusterCount: stats.clusterCount || 0,
+          isEmpNuke: tower.fusionId === 'emp_nuke',
           sourceTower: tower,
           targetId: target.id,
           lastX: target.x,
@@ -1990,6 +2233,25 @@ export class GameEngine {
               this.applyDamage(enemy, p.damage * falloff, true, p.sourceTower);
             }
           }
+          // 奇想融合 #4：EMP 震荡核井（超大范围 EMP 电磁冲击波 + 震慑空中目标）
+          if (p.kind === 'missile' && p.isEmpNuke) {
+            const empR = p.splashRadius * 1.5;
+            this.particles.spawnShockwave(p.lastX, p.lastY, empR, '#00F0FF');
+            this.sound.playTesla();
+            let zapped = 0;
+            for (const enemy of this.enemies) {
+              if (enemy.dead) continue;
+              if (Math.hypot(enemy.x - p.lastX, enemy.y - p.lastY) <= empR) {
+                enemy.slowFactor = Math.min(enemy.slowFactor, 0.42);
+                enemy.slowTimer = Math.max(enemy.slowTimer, 3.0);
+                if (zapped < 4) {
+                  this.particles.spawnLightningArc(p.lastX, p.lastY, enemy.x, enemy.y, '#00F0FF', 0.22);
+                  zapped += 1;
+                }
+                this.applyDamage(enemy, p.damage * 0.42, true, p.sourceTower);
+              }
+            }
+          }
           // Lv.3 满级被动：集束子母弹分裂
           if (p.kind === 'missile' && p.clusterCount > 0) {
             for (let k = 0; k < p.clusterCount; k++) {
@@ -2098,6 +2360,32 @@ export class GameEngine {
     const actualDealt = Math.min(enemy.hp, remainDmg);
     enemy.hp -= remainDmg;
     enemy.hitFlash = 1;
+
+    // 奇想 #5：BOSS 血量首次跌破 50% 触发「生死豪赌」全息挑衅！
+    const isBossEntity = enemy.type === 'boss' || enemy.type === 'airboss';
+    if (
+      isBossEntity &&
+      enemy.hp > 0 &&
+      enemy.hp <= enemy.maxHp * 0.5 &&
+      !enemy.gambleTriggered &&
+      !this.activeNegotiation &&
+      !this.activeBossGamble &&
+      this.towers.filter((t) => t.type !== 'wall').length >= 2
+    ) {
+      enemy.gambleTriggered = true;
+      this.activeNegotiation = {
+        kind: 'boss_gamble',
+        bossId: enemy.id,
+        speakerType: enemy.type,
+        speakerName: ENEMY_CONFIG[enemy.type].name,
+        badge: 'BOSS GAMBLE · 生死豪赌协议',
+        message: '“靠迷宫和人海磨死我算什么本事？敢不敢签下【生死豪赌】——立刻关闭你随机一半炮塔 5 秒！只要核心不破，我当场自爆并送你 +400G 和 1 枚额外战区芯片！”',
+        acceptLabel: '签下豪赌！(停火一半炮塔 5s → 赢 +400G + 芯片)',
+        rejectLabel: '稳健拒绝 (BOSS 展开 10% 护盾继续决战)',
+      };
+      this.sound.playWaveStart(true);
+      this.emitState();
+    }
 
     if (sourceTower) {
       sourceTower.totalDamage += finalDmg;
@@ -2218,6 +2506,7 @@ export class GameEngine {
       pathLength: this.pathLength,
       towers: this.towers,
       enemies: this.enemies,
+      defectors: this.defectors,
       projectiles: this.projectiles,
       particles: this.particles,
       hoverCell: this.hoverCell,
@@ -2269,6 +2558,7 @@ export class GameEngine {
       pendingChipChoices: this.pendingChipChoices,
       activeBattleEvent: this.activeBattleEvent,
       activeNegotiation: this.activeNegotiation,
+      activeBossGamble: this.activeBossGamble ? { ...this.activeBossGamble } : null,
       showHeatmap: this.showHeatmap,
       lastVictoryStars: this.lastVictoryStars,
       canUndo: this.phase === 'prep' && this.undoStack.length > 0,

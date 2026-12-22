@@ -40,6 +40,7 @@ export class Renderer {
       pathLength = 0,
       towers,
       enemies,
+      defectors = [],
       projectiles,
       particles,
       hoverCell,
@@ -150,9 +151,12 @@ export class Renderer {
     // 7. 激光束（在怪物下方/之上叠加高光）
     this.drawLaserBeams(ctx, towers, time);
 
-    // 8. 地面怪物与血条
+    // 8. 地面怪物与友军叛变坦克
     for (const enemy of enemies) {
       if (!enemy.flying) this.drawEnemy(ctx, enemy, time);
+    }
+    for (const def of defectors) {
+      this.drawDefectorTank(ctx, def, time);
     }
 
     // 9. 子弹与追踪导弹
@@ -688,22 +692,39 @@ export class Renderer {
         ctx.restore();
       }
 
-      if (tower.strikeTimer > 0) {
+      if (tower.fusionId) {
         ctx.save();
-        ctx.globalAlpha = alpha * 0.55;
+        ctx.rotate(time * 1.8);
+        ctx.strokeStyle = '#FFD54F';
+        ctx.lineWidth = 2.2;
+        ctx.setLineDash([8, 5]);
+        ctx.shadowColor = '#00F0FF';
+        ctx.shadowBlur = 16;
+        ctx.beginPath();
+        ctx.arc(0, -cs * 0.04, cs * 0.48, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      if (tower.strikeTimer > 0 || tower.gambleLockTimer > 0) {
+        ctx.save();
+        ctx.globalAlpha = alpha * 0.52;
         ctx.drawImage(sprite, -drawSize / 2 + rx, -drawSize / 2 - cs * 0.09 + ry, drawSize, drawSize);
         ctx.restore();
 
+        const isGamble = tower.gambleLockTimer > 0;
+        const badgeText = isGamble ? `停火 ${tower.gambleLockTimer.toFixed(1)}s` : '罢工中';
+        const bw = isGamble ? 48 : 38;
         ctx.save();
-        ctx.fillStyle = 'rgba(38, 8, 18, 0.92)';
-        ctx.strokeStyle = COLORS.crimson;
+        ctx.fillStyle = 'rgba(38, 8, 18, 0.94)';
+        ctx.strokeStyle = isGamble ? '#FFB800' : COLORS.crimson;
         ctx.lineWidth = 1.2;
-        ctx.fillRect(-19, -cs * 0.52, 38, 15);
-        ctx.strokeRect(-19, -cs * 0.52, 38, 15);
-        ctx.fillStyle = '#FF8FA8';
+        ctx.fillRect(-bw / 2, -cs * 0.52, bw, 15);
+        ctx.strokeRect(-bw / 2, -cs * 0.52, bw, 15);
+        ctx.fillStyle = isGamble ? '#FFE082' : '#FF8FA8';
         ctx.font = '700 9px "PingFang SC", sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText('罢工中', 0, -cs * 0.52 + 11);
+        ctx.fillText(badgeText, 0, -cs * 0.52 + 11);
         ctx.restore();
       } else {
         ctx.drawImage(sprite, -drawSize / 2 + rx, -drawSize / 2 - cs * 0.09 + ry, drawSize, drawSize);
@@ -972,7 +993,71 @@ export class Renderer {
         ctx.stroke();
       }
       ctx.restore();
+
+      // 奇想融合 #4：极光折射棱镜的 3 道冰霜副激光
+      if (tower.refractBeams && tower.refractBeams.length > 0) {
+        ctx.save();
+        ctx.lineCap = 'round';
+        for (const rb of tower.refractBeams) {
+          ctx.strokeStyle = '#5CE1FF';
+          ctx.lineWidth = 4.2;
+          ctx.globalAlpha = 0.55;
+          ctx.shadowColor = '#5CE1FF';
+          ctx.shadowBlur = 14;
+          ctx.beginPath();
+          ctx.moveTo(rb.x1, rb.y1);
+          ctx.lineTo(rb.x2, rb.y2);
+          ctx.stroke();
+
+          ctx.strokeStyle = '#FFFFFF';
+          ctx.lineWidth = 1.5;
+          ctx.globalAlpha = 0.95;
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
     }
+  }
+
+  /** 绘制奇想 #1 友军叛变重装坦克 */
+  drawDefectorTank(ctx, def, time) {
+    const sprite = this.assets?.get('tank');
+    const size = this.cellSize * 1.04;
+    ctx.save();
+    ctx.translate(def.x, def.y);
+
+    // 翠绿友军光环
+    ctx.save();
+    ctx.strokeStyle = '#00E676';
+    ctx.lineWidth = 2;
+    ctx.shadowColor = '#00E676';
+    ctx.shadowBlur = 14;
+    ctx.rotate(time * 3);
+    ctx.setLineDash([6, 4]);
+    ctx.beginPath();
+    ctx.arc(0, 0, this.cellSize * 0.45, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+
+    if (sprite) {
+      ctx.save();
+      if (Math.cos(def.angle) < -0.15) ctx.scale(-1, 1);
+      ctx.shadowColor = '#00E676';
+      ctx.shadowBlur = 12;
+      ctx.drawImage(sprite, -size / 2, -size / 2 - 2, size, size);
+      ctx.restore();
+    }
+
+    ctx.fillStyle = 'rgba(6, 30, 18, 0.9)';
+    ctx.strokeStyle = '#00E676';
+    ctx.lineWidth = 1;
+    ctx.fillRect(-24, -this.cellSize * 0.62, 48, 14);
+    ctx.strokeRect(-24, -this.cellSize * 0.62, 48, 14);
+    ctx.fillStyle = '#99FFCB';
+    ctx.font = '700 9px "PingFang SC", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('友军倒戈', 0, -this.cellSize * 0.62 + 10);
+    ctx.restore();
   }
 
   /** 绘制怪物（优先使用高清精灵图，未加载时回退至几何轮廓） */
