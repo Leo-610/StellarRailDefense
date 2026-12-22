@@ -1467,7 +1467,9 @@ export class GameEngine {
     const startPos = this.cellCenter(chosenSpawn.col, chosenSpawn.row);
     const next = this.pathfinder.getNextCell(chosenSpawn.col, chosenSpawn.row, null, 0);
     const maxHp = Math.round(cfg.hp * item.hpScale * diff.hpMult);
-    const maxShield = item.eliteTrait === 'shield' ? Math.round(maxHp * 0.45) : 0;
+    const maxShield = cfg.isCarrier
+      ? Math.round(maxHp * 0.65)
+      : (item.eliteTrait === 'shield' ? Math.round(maxHp * 0.45) : 0);
 
     // 奇想异象 #1：重力倒置波（星际战机迫降走迷宫，重装坦克浮空直线飞越墙体！）
     let isFlying = Boolean(cfg.flying);
@@ -1504,6 +1506,9 @@ export class GameEngine {
       freezeTimer: 0,
       freezeImmunity: 0,
       brittleTimer: 0,
+      cloakCycle: Math.random() * 2.5,
+      cloaked: false,
+      abilityTimer: 1.4,
       trailTimer: 0,
       hitFlash: 0,
       dead: false,
@@ -1740,6 +1745,39 @@ export class GameEngine {
       if (enemy.freezeImmunity > 0) enemy.freezeImmunity = Math.max(0, enemy.freezeImmunity - dt);
       if (enemy.brittleTimer > 0) enemy.brittleTimer = Math.max(0, enemy.brittleTimer - dt);
 
+      // 特殊敌军主动机制：幽灵潜行者隐身 / 纳米维修舰群体回血 / 穹顶护盾舰群体充能
+      const eCfg = ENEMY_CONFIG[enemy.type];
+      if (eCfg?.canCloak) {
+        enemy.cloakCycle = ((enemy.cloakCycle || 0) + dt) % 4.6;
+        enemy.cloaked = enemy.cloakCycle > 2.6 && enemy.freezeTimer <= 0;
+      }
+      if (eCfg?.isMedic || eCfg?.isCarrier) {
+        enemy.abilityTimer = (enemy.abilityTimer ?? 1.5) - dt;
+        if (enemy.abilityTimer <= 0) {
+          enemy.abilityTimer = eCfg.isMedic ? 1.8 : 2.6;
+          const auraR = cs * 2.5;
+          if (eCfg.isMedic) {
+            this.particles.spawnShockwave(enemy.x, enemy.y, auraR * 0.65, '#00E676');
+            for (const ally of this.enemies) {
+              if (ally.dead || ally.hp >= ally.maxHp) continue;
+              if (Math.hypot(ally.x - enemy.x, ally.y - enemy.y) <= auraR) {
+                ally.hp = Math.min(ally.maxHp, ally.hp + ally.maxHp * 0.1);
+              }
+            }
+          } else if (eCfg.isCarrier) {
+            this.particles.spawnShockwave(enemy.x, enemy.y, auraR * 0.7, '#38BDF8');
+            for (const ally of this.enemies) {
+              if (ally.dead || !ally.flying) continue;
+              if (Math.hypot(ally.x - enemy.x, ally.y - enemy.y) <= auraR) {
+                const add = Math.round(ally.maxHp * 0.22);
+                ally.shield = Math.min(ally.maxHp * 0.7, (ally.shield || 0) + add);
+                ally.maxShield = Math.max(ally.maxShield || 0, ally.shield);
+              }
+            }
+          }
+        }
+      }
+
       if (enemy.freezeTimer > 0) {
         enemy.freezeTimer = Math.max(0, enemy.freezeTimer - dt);
         if (enemy.slowTimer > 0) enemy.slowTimer = Math.max(0, enemy.slowTimer - dt);
@@ -1864,6 +1902,7 @@ export class GameEngine {
     const rangeSq = rangePx * rangePx;
     const mode = tower.targetMode || 'first';
     const canHitAir = tower.fusionId === 'aa_gatling' ? true : (TOWER_CONFIG[tower.type]?.canHitAir !== false);
+    const canDetectCloak = tower.type === 'tesla' || tower.type === 'laser' || tower.fusionId === 'aa_gatling' || tower.fusionId === 'emp_nuke';
 
     let best = null;
     let bestMetric = Infinity;
@@ -1873,6 +1912,7 @@ export class GameEngine {
     for (const enemy of this.enemies) {
       if (enemy.dead) continue;
       if (!canHitAir && enemy.flying) continue;
+      if (enemy.cloaked && !canDetectCloak) continue;
       const dx = enemy.x - pos.x;
       const dy = enemy.y - pos.y;
       if (dx * dx + dy * dy > rangeSq) continue;
@@ -2426,6 +2466,18 @@ export class GameEngine {
         this.unlockAchievement('boss_slayer');
         this.screenShake = Math.max(this.screenShake, 7.5);
         this.particles.spawnShockwave(enemy.x, enemy.y, this.cellSize * 2.2, cfg.color);
+      }
+
+      // 爆破工兵车：击毁时释放 EMP 冲击波震荡附近炮塔士气
+      if (cfg?.isSapper) {
+        this.particles.spawnShockwave(enemy.x, enemy.y, this.cellSize * 1.8, '#FF7043');
+        for (const t of this.towers) {
+          if (t.type === 'wall') continue;
+          const tp = this.cellCenter(t.col, t.row);
+          if (Math.hypot(tp.x - enemy.x, tp.y - enemy.y) <= this.cellSize * 1.9) {
+            this.adjustTowerMorale(t, -10);
+          }
+        }
       }
 
       // 精英分裂母体：死亡时分裂出 2 只高速子体

@@ -1092,6 +1092,7 @@ function renderCodex(tab = 'towers') {
             <span style="color:${cfg.color}">${cfg.name}</span>
             <span class="cyan">${cfg.flying ? '✈ 直线飞行' : '地面行军'}</span>
           </div>
+          ${cfg.traitDesc ? `<div class="codex-desc">${cfg.traitDesc}</div>` : ''}
           <div class="codex-stats-row">
             <span>基础血量 ${cfg.hp}</span>
             <span>移速 ${cfg.speed}格/s</span>

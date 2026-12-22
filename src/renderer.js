@@ -1107,6 +1107,10 @@ export class Renderer {
         boss: 1.32,
         fighter: 0.96,
         airboss: 1.95,
+        stealth: 0.84,
+        medic: 0.94,
+        sapper: 0.86,
+        carrier: 1.28,
       };
       const drawSize = this.cellSize * (scaleMap[enemy.type] || 0.82);
       const bob = (enemy.type === 'runner' || enemy.type === 'boss' || isFlying)
@@ -1115,6 +1119,7 @@ export class Renderer {
       const facingLeft = Math.cos(enemy.angle || 0) < -0.15;
 
       ctx.save();
+      if (enemy.cloaked) ctx.globalAlpha = 0.34;
       if (facingLeft) ctx.scale(-1, 1);
       if (enemy.hitFlash > 0) {
         ctx.shadowColor = '#FFFFFF';

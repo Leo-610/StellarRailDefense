@@ -660,6 +660,75 @@ export const ENEMY_CONFIG = {
     accent: '#FF99B5',
     shape: 'octagon',
     flying: true,
+    traitDesc: '巨型高空母舰，直线突袭且半血触发「生死豪赌」',
+  },
+  stealth: {
+    id: 'stealth',
+    name: '幽灵潜行者',
+    hp: 110,
+    speed: 2.05,
+    armor: 0.1,
+    reward: 22,
+    score: 45,
+    lifeCost: 1,
+    radius: 0.27,
+    color: '#A855F7',
+    accent: '#E9D5FF',
+    shape: 'diamond',
+    flying: false,
+    canCloak: true,
+    traitDesc: '周期性进入光学隐身；电磁/激光/防空融合塔可直接破隐',
+  },
+  medic: {
+    id: 'medic',
+    name: '纳米维修舰',
+    hp: 210,
+    speed: 1.25,
+    armor: 0.2,
+    reward: 30,
+    score: 60,
+    lifeCost: 2,
+    radius: 0.33,
+    color: '#00E676',
+    accent: '#B9F6CA',
+    shape: 'hexagon',
+    flying: false,
+    isMedic: true,
+    traitDesc: '每 1.8 秒释放纳米修复波，为周围友军回复 10% 生命值',
+  },
+  sapper: {
+    id: 'sapper',
+    name: '爆破工兵车',
+    hp: 135,
+    speed: 2.15,
+    armor: 0.15,
+    reward: 24,
+    score: 50,
+    lifeCost: 2,
+    radius: 0.29,
+    color: '#FF7043',
+    accent: '#FFCCBC',
+    shape: 'triangle',
+    flying: false,
+    isSapper: true,
+    traitDesc: '高速突击，被击毁时释放 EMP 冲击波震荡周围炮塔士气',
+  },
+  carrier: {
+    id: 'carrier',
+    name: '穹顶护盾舰',
+    hp: 340,
+    speed: 1.15,
+    armor: 0.2,
+    reward: 42,
+    score: 85,
+    lifeCost: 3,
+    radius: 0.4,
+    color: '#38BDF8',
+    accent: '#E0F2FE',
+    shape: 'octagon',
+    flying: true,
+    isCarrier: true,
+    traitDesc: '高空重型辅助巡洋舰，自带厚重能量护盾并为附近战机充能',
   },
 };
 
@@ -684,23 +753,30 @@ export function generateWave(waveNumber) {
     groups.push({ type: 'tank', count: 3, interval: 1.5, delayBefore: 0.8 });
     groups.push({ type: 'fighter', count: 6, interval: 0.75, delayBefore: 0.8 });
   } else if (waveNumber === 4) {
-    groups.push({ type: 'walker', count: 10, interval: 0.65 });
-    groups.push({ type: 'tank', count: 4, interval: 1.35, delayBefore: 0.8 });
-    groups.push({ type: 'fighter', count: 8, interval: 0.65, delayBefore: 0.7 });
+    groups.push({ type: 'walker', count: 8, interval: 0.65 });
+    groups.push({ type: 'sapper', count: 4, interval: 0.95, delayBefore: 0.6 });
+    groups.push({ type: 'tank', count: 3, interval: 1.35, delayBefore: 0.7 });
+    groups.push({ type: 'medic', count: 2, interval: 1.5, delayBefore: 0.6 });
+    groups.push({ type: 'fighter', count: 6, interval: 0.7, delayBefore: 0.7 });
   } else if (waveNumber % 5 === 0) {
     const isDualBoss = waveNumber % 10 === 0;
     groups.push({ type: 'tank', count: 3 + Math.floor(waveNumber / 5), interval: 1.2 });
+    groups.push({ type: 'medic', count: 2, interval: 1.4, delayBefore: 0.6 });
     groups.push({ type: 'airboss', count: 1, interval: 3.0, delayBefore: 1.4 });
     if (isDualBoss) {
       groups.push({ type: 'boss', count: 1, interval: 3.0, delayBefore: 1.8 });
     }
-    groups.push({ type: 'fighter', count: 5 + Math.floor(waveNumber * 0.6), interval: 0.65, delayBefore: 0.9 });
+    groups.push({ type: 'carrier', count: Math.min(3, Math.floor(waveNumber / 5)), interval: 1.8, delayBefore: 0.8 });
+    groups.push({ type: 'fighter', count: 5 + Math.floor(waveNumber * 0.6), interval: 0.65, delayBefore: 0.8 });
   } else {
     const baseCount = 8 + Math.floor(waveNumber * 1.4);
-    groups.push({ type: 'walker', count: Math.floor(baseCount * 0.4), interval: Math.max(0.38, 0.72 - waveNumber * 0.02) });
-    groups.push({ type: 'fighter', count: Math.max(4, Math.floor(baseCount * 0.25)), interval: Math.max(0.45, 0.78 - waveNumber * 0.015), delayBefore: 0.7 });
-    groups.push({ type: 'runner', count: Math.floor(baseCount * 0.3), interval: Math.max(0.3, 0.52 - waveNumber * 0.015), delayBefore: 0.7 });
-    groups.push({ type: 'tank', count: Math.max(3, Math.floor(baseCount * 0.2)), interval: Math.max(0.85, 1.35 - waveNumber * 0.025), delayBefore: 0.8 });
+    groups.push({ type: 'walker', count: Math.floor(baseCount * 0.3), interval: Math.max(0.38, 0.72 - waveNumber * 0.02) });
+    groups.push({ type: 'stealth', count: Math.max(3, Math.floor(baseCount * 0.2)), interval: Math.max(0.45, 0.82 - waveNumber * 0.015), delayBefore: 0.6 });
+    groups.push({ type: 'sapper', count: Math.max(2, Math.floor(baseCount * 0.16)), interval: Math.max(0.5, 0.85 - waveNumber * 0.015), delayBefore: 0.6 });
+    groups.push({ type: 'medic', count: Math.max(1, Math.floor(waveNumber / 4)), interval: 1.3, delayBefore: 0.5 });
+    groups.push({ type: 'carrier', count: waveNumber >= 7 ? Math.max(1, Math.floor(waveNumber / 6)) : 0, interval: 1.8, delayBefore: 0.6 });
+    groups.push({ type: 'fighter', count: Math.max(4, Math.floor(baseCount * 0.22)), interval: Math.max(0.45, 0.78 - waveNumber * 0.015), delayBefore: 0.7 });
+    groups.push({ type: 'tank', count: Math.max(2, Math.floor(baseCount * 0.16)), interval: Math.max(0.85, 1.35 - waveNumber * 0.025), delayBefore: 0.8 });
   }
 
   // 展平为生成队列（第 3 波起按比例注入「护盾」与「分裂」精英词条）

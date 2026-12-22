@@ -26,6 +26,10 @@ const ASSET_MANIFEST = {
   boss: './assets/sprites/boss.png',
   fighter: './assets/sprites/fighter.png',
   airboss: './assets/sprites/airboss.png',
+  stealth: './assets/sprites/stealth.png',
+  medic: './assets/sprites/medic.png',
+  sapper: './assets/sprites/sapper.png',
+  carrier: './assets/sprites/carrier.png',
 };
 
 export class AssetManager {
