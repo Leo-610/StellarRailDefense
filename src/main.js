@@ -874,7 +874,9 @@ function renderMedals() {
     const card = document.createElement('div');
     card.className = `medal-card${unlocked ? ' unlocked' : ''}`;
     card.innerHTML = `
-      <div class="medal-icon">${a.icon}</div>
+      <div class="medal-icon-wrap">
+        <img src="./assets/ui/medal-${a.id}.png" alt="${a.name}" class="medal-3d-art" />
+      </div>
       <div>
         <div class="medal-name">${a.name}<span class="medal-title-tag">${unlocked ? `「${a.title}」` : '未解锁'}</span></div>
         <div class="medal-desc">${a.desc}</div>
